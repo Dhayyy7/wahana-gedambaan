@@ -52,7 +52,7 @@
                         <span class="text-2xl sm:text-3xl">🚤</span>
                     </div>
                     <p class="mt-2 text-xs sm:text-sm text-sky-100/90 leading-relaxed max-w-lg font-normal">
-                        Pantau pemesanan tiket, catatan pengeluaran, dan laporan keuangan khusus wahana <strong>{{ $scopedKapal?->nama_kapal ?? '-' }}</strong> secara real-time (mode lihat).
+                        Pantau pemesanan tiket dan laporan transaksi khusus wahana <strong>{{ $scopedKapal?->nama_kapal ?? '-' }}</strong> secara real-time (mode lihat).
                     </p>
                     <div class="mt-5 flex flex-wrap items-center gap-3">
                         <a href="{{ route('admin.tiket.index') }}"
@@ -60,11 +60,6 @@
                             <i class="fa-regular fa-calendar-check text-blue-600"></i>
                             <span>Lihat Pemesanan</span>
                             <i class="fa-solid fa-arrow-right text-xs"></i>
-                        </a>
-                        <a href="{{ route('admin.pengeluaran.index') }}"
-                            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-sky-500/80 hover:bg-sky-500 text-white font-bold text-xs sm:text-sm shadow-md border border-white/20 active:scale-95 transition-all duration-200">
-                            <i class="fa-solid fa-wallet text-xs"></i>
-                            <span>Lihat Pengeluaran</span>
                         </a>
                         <a href="{{ route('admin.laporan.index') }}"
                             class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/20 hover:bg-white/30 text-white font-bold text-xs sm:text-sm shadow-md border border-white/20 active:scale-95 transition-all duration-200">
@@ -747,14 +742,6 @@
                                 <i class="fa-solid fa-list-ol text-sky-600 group-hover:text-white text-base"></i>
                                 <span>Daftar Pemesanan</span>
                             </a>
-
-                            @if (Auth::user()->isAdminWahana())
-                                <a href="{{ route('admin.pengeluaran.index') }}"
-                                    class="p-3 bg-white hover:bg-rose-600 hover:text-white rounded-2xl border border-slate-100 text-slate-700 text-xs font-bold flex flex-col items-center justify-center gap-1.5 transition text-center shadow-2xs group">
-                                    <i class="fa-solid fa-wallet text-rose-600 group-hover:text-white text-base"></i>
-                                    <span>Pengeluaran</span>
-                                </a>
-                            @endif
 
                             @if (Auth::user()->isSuperadmin())
                                 <a href="{{ route('admin.kapal.create') }}"

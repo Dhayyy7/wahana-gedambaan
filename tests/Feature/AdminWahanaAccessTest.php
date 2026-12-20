@@ -27,23 +27,23 @@ class AdminWahanaAccessTest extends TestCase
         $tiketBanana = Tiket::factory()->create(['kapal_id' => $banana->id]);
         $pengeluaranJetski = Pengeluaran::factory()->create(['kapal_id' => $jetski->id]);
 
-        // Rute baca, cetak struk, & export diizinkan
+        // Rute baca, cetak struk, & export diizinkan (selain pengeluaran)
         $this->actingAs($adminJetski)->get(route('admin.dashboard'))->assertOk();
         $this->actingAs($adminJetski)->get(route('admin.tiket.index'))->assertOk();
         $this->actingAs($adminJetski)->get(route('admin.tiket.show', $tiketJetski))->assertOk();
         $this->actingAs($adminJetski)->get(route('admin.tiket.print', $tiketJetski))->assertOk();
-        $this->actingAs($adminJetski)->get(route('admin.pengeluaran.index'))->assertOk();
-        $this->actingAs($adminJetski)->get(route('admin.pengeluaran.export-excel'))->assertOk();
-        $this->actingAs($adminJetski)->get(route('admin.pengeluaran.export-csv'))->assertOk();
         $this->actingAs($adminJetski)->get(route('admin.laporan.index'))->assertOk();
         $this->actingAs($adminJetski)->get(route('admin.laporan.export-excel'))->assertOk();
         $this->actingAs($adminJetski)->get(route('admin.laporan.export-csv'))->assertOk();
 
-        // Menu Wahana, Users, dan Scan Tiket ditolak (403)
+        // Menu Wahana, Users, Scan Tiket, dan Pengeluaran ditolak (403)
         $this->actingAs($adminJetski)->get(route('admin.kapal.index'))->assertForbidden();
         $this->actingAs($adminJetski)->get(route('admin.users.index'))->assertForbidden();
         $this->actingAs($adminJetski)->get(route('admin.scan.index'))->assertForbidden();
         $this->actingAs($adminJetski)->post(route('admin.scan.process'), ['qr_code' => $tiketJetski->qr_code])->assertForbidden();
+        $this->actingAs($adminJetski)->get(route('admin.pengeluaran.index'))->assertForbidden();
+        $this->actingAs($adminJetski)->get(route('admin.pengeluaran.export-excel'))->assertForbidden();
+        $this->actingAs($adminJetski)->get(route('admin.pengeluaran.export-csv'))->assertForbidden();
 
         // Aksi tulis/ubah/batal/hapus tiket ditolak (403)
         $this->actingAs($adminJetski)->get(route('admin.tiket.create'))->assertForbidden();
@@ -77,8 +77,8 @@ class AdminWahanaAccessTest extends TestCase
         $dashboard->assertOk();
         $dashboard->assertSee('Admin Jetski');
         $dashboard->assertSee('Pemesanan');
-        $dashboard->assertSee('Pengeluaran');
         $dashboard->assertSee('Laporan');
+        $dashboard->assertDontSee(route('admin.pengeluaran.index'));
         $dashboard->assertDontSee(route('admin.kapal.index'));
         $dashboard->assertDontSee(route('admin.users.index'));
         $dashboard->assertDontSee(route('admin.scan.index'));
@@ -87,10 +87,6 @@ class AdminWahanaAccessTest extends TestCase
         $tiketPage = $this->actingAs($adminJetski)->get(route('admin.tiket.index'));
         $tiketPage->assertOk();
         $tiketPage->assertDontSee(route('admin.tiket.create'));
-
-        $pengeluaranPage = $this->actingAs($adminJetski)->get(route('admin.pengeluaran.index'));
-        $pengeluaranPage->assertOk();
-        $pengeluaranPage->assertDontSee(route('admin.pengeluaran.create'));
     }
 
     public function test_data_dashboard_tiket_pengeluaran_dan_laporan_terfilter_khusus_jetski(): void
@@ -157,17 +153,6 @@ class AdminWahanaAccessTest extends TestCase
         $respBatch->assertOk();
         $respBatch->assertDontSee($tiketBanana->kode_tiket);
 
-        // Pengeluaran index & export hanya memuat pengeluaran Jetski
-        $respPengeluaran = $this->actingAs($adminJetski)->get(route('admin.pengeluaran.index'));
-        $respPengeluaran->assertSee('BBM Pertamax Jetski');
-        $respPengeluaran->assertDontSee('Tambal Ban Banana Boat');
-        $respPengeluaran->assertDontSee('Listrik Pos Umum');
-
-        $respPengeluaranExcel = $this->actingAs($adminJetski)->get(route('admin.pengeluaran.export-excel'));
-        $respPengeluaranExcel->assertOk();
-        $this->assertStringContainsString('BBM Pertamax Jetski', $respPengeluaranExcel->getContent() ?: '');
-        $this->assertStringNotContainsString('Tambal Ban Banana Boat', $respPengeluaranExcel->getContent() ?: '');
-
         // Laporan mengunci kapal_id ke Jetski meskipun query parameter mencoba mengubah ke Banana Boat / all
         $respLaporan = $this->actingAs($adminJetski)->get(route('admin.laporan.index', [
             'kapal_id' => $banana->id,
@@ -175,6 +160,7 @@ class AdminWahanaAccessTest extends TestCase
         $respLaporan->assertOk();
         $respLaporan->assertSee('Pelanggan Jetski Utama');
         $respLaporan->assertDontSee('Pelanggan Banana Rahasia');
+        $respLaporan->assertDontSee(route('admin.pengeluaran.index'));
         // Laba bersih Jetski = 450.000 - 100.000 = 350.000
         $respLaporan->assertSee('350.000');
 
