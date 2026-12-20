@@ -27,9 +27,11 @@ class EnsureUserRole
             'superadmin' => User::ROLE_SUPERADMIN,
             'kasir' => User::ROLE_KASIR,
             'operator' => User::ROLE_OPERATOR,
+            'admin_wahana' => User::ROLE_ADMIN_WAHANA,
             (string) User::ROLE_SUPERADMIN => User::ROLE_SUPERADMIN,
             (string) User::ROLE_KASIR => User::ROLE_KASIR,
             (string) User::ROLE_OPERATOR => User::ROLE_OPERATOR,
+            (string) User::ROLE_ADMIN_WAHANA => User::ROLE_ADMIN_WAHANA,
         ];
 
         $allowedRoleIds = [];

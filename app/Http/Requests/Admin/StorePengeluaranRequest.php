@@ -18,6 +18,7 @@ class StorePengeluaranRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'kapal_id' => ['nullable', 'integer', 'exists:kapals,id'],
             'tanggal_pengeluaran' => ['required', 'date'],
             'nama_pengeluaran' => ['required', 'string', 'max:150'],
             'nominal' => ['required', 'numeric', 'min:1'],
@@ -31,6 +32,7 @@ class StorePengeluaranRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'kapal_id.exists' => 'Wahana yang dipilih tidak valid.',
             'tanggal_pengeluaran.required' => 'Tanggal pengeluaran wajib diisi.',
             'tanggal_pengeluaran.date' => 'Format tanggal pengeluaran tidak valid.',
             'nama_pengeluaran.required' => 'Nama pengeluaran wajib diisi.',
@@ -42,4 +44,3 @@ class StorePengeluaranRequest extends FormRequest
         ];
     }
 }
-

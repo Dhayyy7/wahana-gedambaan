@@ -15,7 +15,7 @@ Route::get('/', function () {
 });
 
 Route::middleware(['auth', 'verified'])->prefix('admin')->name('admin.')->group(function () {
-    // Dashboard (Semua role: Superadmin, Kasir, Operator)
+    // Dashboard (Semua role: Superadmin, Kasir, Operator, Admin Wahana)
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     // Manajemen Kapal (Khusus Superadmin)
@@ -23,15 +23,36 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->name('admin.')->group(
         Route::resource('kapal', KapalController::class);
     });
 
-    // Pemesanan / Tiket & Catatan Pengeluaran (Superadmin & Kasir)
+    // Pemesanan / Tiket & Catatan Pengeluaran - Aksi Tambah/Edit/Batal/Hapus (Superadmin & Kasir)
     Route::middleware('role:superadmin,kasir')->group(function () {
-        Route::get('tiket/{tiket}/print', [TiketController::class, 'print'])->name('tiket.print');
+        Route::get('tiket/create', [TiketController::class, 'create'])->name('tiket.create');
+        Route::post('tiket', [TiketController::class, 'store'])->name('tiket.store');
+        Route::get('tiket/{tiket}/edit', [TiketController::class, 'edit'])->name('tiket.edit');
+        Route::match(['put', 'patch'], 'tiket/{tiket}', [TiketController::class, 'update'])->name('tiket.update');
         Route::patch('tiket/{tiket}/cancel', [TiketController::class, 'cancel'])->name('tiket.cancel');
-        Route::resource('tiket', TiketController::class);
+        Route::delete('tiket/{tiket}', [TiketController::class, 'destroy'])->name('tiket.destroy');
 
+        Route::get('pengeluaran/create', [PengeluaranController::class, 'create'])->name('pengeluaran.create');
+        Route::post('pengeluaran', [PengeluaranController::class, 'store'])->name('pengeluaran.store');
+        Route::get('pengeluaran/{pengeluaran}/edit', [PengeluaranController::class, 'edit'])->name('pengeluaran.edit');
+        Route::match(['put', 'patch'], 'pengeluaran/{pengeluaran}', [PengeluaranController::class, 'update'])->name('pengeluaran.update');
+        Route::delete('pengeluaran/{pengeluaran}', [PengeluaranController::class, 'destroy'])->name('pengeluaran.destroy');
+    });
+
+    // Pemesanan / Tiket & Catatan Pengeluaran - Lihat, Cetak Struk, & Export (Superadmin, Kasir, & Admin Wahana)
+    Route::middleware('role:superadmin,kasir,admin_wahana')->group(function () {
+        Route::get('tiket', [TiketController::class, 'index'])->name('tiket.index');
+        Route::get('tiket/{tiket}/print', [TiketController::class, 'print'])->name('tiket.print');
+        Route::get('tiket/{tiket}', [TiketController::class, 'show'])->name('tiket.show');
+
+        Route::get('pengeluaran', [PengeluaranController::class, 'index'])->name('pengeluaran.index');
         Route::get('pengeluaran/export-excel', [PengeluaranController::class, 'exportExcel'])->name('pengeluaran.export-excel');
         Route::get('pengeluaran/export-csv', [PengeluaranController::class, 'exportCsv'])->name('pengeluaran.export-csv');
-        Route::resource('pengeluaran', PengeluaranController::class);
+    });
+
+    // Redirect show pengeluaran ke edit khusus Superadmin & Kasir (didaftarkan setelah export-* agar tidak tertangkap wildcard)
+    Route::middleware('role:superadmin,kasir')->group(function () {
+        Route::get('pengeluaran/{pengeluaran}', [PengeluaranController::class, 'show'])->name('pengeluaran.show');
     });
 
     // Scan Tiket (Superadmin & Operator)
@@ -46,8 +67,8 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->name('admin.')->group(
         Route::resource('users', UserController::class);
     });
 
-    // Laporan Transaksi Bulanan (Superadmin & Kasir)
-    Route::middleware('role:superadmin,kasir')->group(function () {
+    // Laporan Transaksi Bulanan (Superadmin, Kasir, & Admin Wahana)
+    Route::middleware('role:superadmin,kasir,admin_wahana')->group(function () {
         Route::get('laporan', [LaporanController::class, 'index'])->name('laporan.index');
         Route::get('laporan/export-excel', [LaporanController::class, 'exportExcel'])->name('laporan.export-excel');
         Route::get('laporan/export-csv', [LaporanController::class, 'exportCsv'])->name('laporan.export-csv');

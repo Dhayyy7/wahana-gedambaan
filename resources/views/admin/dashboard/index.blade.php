@@ -40,6 +40,38 @@
                             <span>Scan Tiket</span>
                         </a>
                     </div>
+                @elseif (Auth::user()->isAdminWahana())
+                    <span class="text-xs sm:text-sm font-medium text-sky-200 tracking-wide flex items-center gap-2">
+                        <i class="fa-solid fa-eye text-cyan-300"></i>
+                        <span>Monitor Wahana — {{ $scopedKapal?->nama_kapal ?? 'Belum Ditentukan' }}</span>
+                    </span>
+                    <div class="flex items-center gap-3 mt-1">
+                        <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight">
+                            {{ Auth::user()->name }}
+                        </h1>
+                        <span class="text-2xl sm:text-3xl">🚤</span>
+                    </div>
+                    <p class="mt-2 text-xs sm:text-sm text-sky-100/90 leading-relaxed max-w-lg font-normal">
+                        Pantau pemesanan tiket, catatan pengeluaran, dan laporan keuangan khusus wahana <strong>{{ $scopedKapal?->nama_kapal ?? '-' }}</strong> secara real-time (mode lihat).
+                    </p>
+                    <div class="mt-5 flex flex-wrap items-center gap-3">
+                        <a href="{{ route('admin.tiket.index') }}"
+                            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white text-blue-600 font-bold text-xs sm:text-sm shadow-md hover:bg-blue-50 active:scale-95 transition-all duration-200">
+                            <i class="fa-regular fa-calendar-check text-blue-600"></i>
+                            <span>Lihat Pemesanan</span>
+                            <i class="fa-solid fa-arrow-right text-xs"></i>
+                        </a>
+                        <a href="{{ route('admin.pengeluaran.index') }}"
+                            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-sky-500/80 hover:bg-sky-500 text-white font-bold text-xs sm:text-sm shadow-md border border-white/20 active:scale-95 transition-all duration-200">
+                            <i class="fa-solid fa-wallet text-xs"></i>
+                            <span>Lihat Pengeluaran</span>
+                        </a>
+                        <a href="{{ route('admin.laporan.index') }}"
+                            class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white/20 hover:bg-white/30 text-white font-bold text-xs sm:text-sm shadow-md border border-white/20 active:scale-95 transition-all duration-200">
+                            <i class="fa-solid fa-chart-line text-xs"></i>
+                            <span>Laporan</span>
+                        </a>
+                    </div>
                 @elseif (Auth::user()->isKasir())
                     <span class="text-xs sm:text-sm font-medium text-sky-200 tracking-wide flex items-center gap-2">
                         <i class="fa-solid fa-cash-register text-emerald-300"></i>
@@ -105,8 +137,8 @@
         </div>
 
         <!-- ================= 2. FOUR STAT CARDS (TAILORED BY ROLE) ================= -->
-        @if (Auth::user()->isSuperadmin())
-            {{-- STAT CARDS FOR SUPERADMIN --}}
+        @if (Auth::user()->isSuperadmin() || Auth::user()->isAdminWahana())
+            {{-- STAT CARDS FOR SUPERADMIN & ADMIN WAHANA (SCOPED) --}}
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
                 <!-- Card 1: Total Pemesanan -->
                 <div class="bg-white rounded-3xl p-5 shadow-xs border border-slate-100 flex flex-col justify-between hover:shadow-md transition">
@@ -411,8 +443,8 @@
 
         <!-- ================= 3. MAIN DASHBOARD CONTENT ================= -->
 
-        @if (Auth::user()->isSuperadmin() || Auth::user()->isKasir())
-            {{-- SUPERADMIN & KASIR LAYOUT (WITH CHARTS & SALES BREAKDOWN) --}}
+        @if (Auth::user()->isSuperadmin() || Auth::user()->isKasir() || Auth::user()->isAdminWahana())
+            {{-- SUPERADMIN, KASIR & ADMIN WAHANA LAYOUT (WITH CHARTS & SALES BREAKDOWN) --}}
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
                 <!-- Left Column (8 Cols): Charts & Status Distribution -->
@@ -559,8 +591,8 @@
                         </div>
                     </div>
 
-                    @if (Auth::user()->isSuperadmin())
-                        <!-- Unit Wahana Ringkasan Card (Khusus Superadmin) -->
+                    @if (Auth::user()->isSuperadmin() || Auth::user()->isAdminWahana())
+                        <!-- Unit Wahana Ringkasan Card (Superadmin & Admin Wahana) -->
                         <div class="bg-white rounded-3xl p-6 sm:p-7 shadow-xs border border-slate-100">
                             <div class="flex items-center justify-between mb-4">
                                 <div class="flex items-center gap-2.5">
@@ -572,9 +604,11 @@
                                         <p class="text-xs text-slate-400">Ketersediaan wahana untuk trip wisata</p>
                                     </div>
                                 </div>
-                                <a href="{{ route('admin.kapal.index') }}" class="text-xs font-bold text-sky-600 hover:text-sky-700 hover:underline">
-                                    Kelola Wahana &rarr;
-                                </a>
+                                @if (Auth::user()->isSuperadmin())
+                                    <a href="{{ route('admin.kapal.index') }}" class="text-xs font-bold text-sky-600 hover:text-sky-700 hover:underline">
+                                        Kelola Wahana &rarr;
+                                    </a>
+                                @endif
                             </div>
 
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
@@ -700,17 +734,27 @@
                         </div>
 
                         <div class="grid grid-cols-2 gap-2.5">
-                            <a href="{{ route('admin.tiket.create') }}"
-                                class="p-3 bg-white hover:bg-blue-600 hover:text-white rounded-2xl border border-slate-100 text-slate-700 text-xs font-bold flex flex-col items-center justify-center gap-1.5 transition text-center shadow-2xs group">
-                                <i class="fa-solid fa-circle-plus text-blue-600 group-hover:text-white text-base"></i>
-                                <span>Buat Tiket</span>
-                            </a>
+                            @if (! Auth::user()->isAdminWahana())
+                                <a href="{{ route('admin.tiket.create') }}"
+                                    class="p-3 bg-white hover:bg-blue-600 hover:text-white rounded-2xl border border-slate-100 text-slate-700 text-xs font-bold flex flex-col items-center justify-center gap-1.5 transition text-center shadow-2xs group">
+                                    <i class="fa-solid fa-circle-plus text-blue-600 group-hover:text-white text-base"></i>
+                                    <span>Buat Tiket</span>
+                                </a>
+                            @endif
 
                             <a href="{{ route('admin.tiket.index') }}"
                                 class="p-3 bg-white hover:bg-sky-600 hover:text-white rounded-2xl border border-slate-100 text-slate-700 text-xs font-bold flex flex-col items-center justify-center gap-1.5 transition text-center shadow-2xs group">
                                 <i class="fa-solid fa-list-ol text-sky-600 group-hover:text-white text-base"></i>
                                 <span>Daftar Pemesanan</span>
                             </a>
+
+                            @if (Auth::user()->isAdminWahana())
+                                <a href="{{ route('admin.pengeluaran.index') }}"
+                                    class="p-3 bg-white hover:bg-rose-600 hover:text-white rounded-2xl border border-slate-100 text-slate-700 text-xs font-bold flex flex-col items-center justify-center gap-1.5 transition text-center shadow-2xs group">
+                                    <i class="fa-solid fa-wallet text-rose-600 group-hover:text-white text-base"></i>
+                                    <span>Pengeluaran</span>
+                                </a>
+                            @endif
 
                             @if (Auth::user()->isSuperadmin())
                                 <a href="{{ route('admin.kapal.create') }}"
@@ -726,7 +770,7 @@
                                 <span>Laporan Bulanan</span>
                             </a>
 
-                            @if (Auth::user()->isKasir())
+                            @if (Auth::user()->isKasir() || Auth::user()->isAdminWahana())
                                 <a href="{{ route('admin.laporan.export-excel') }}"
                                     class="p-3 bg-white hover:bg-emerald-600 hover:text-white rounded-2xl border border-slate-100 text-slate-700 text-xs font-bold flex flex-col items-center justify-center gap-1.5 transition text-center shadow-2xs group">
                                     <i class="fa-solid fa-file-excel text-emerald-600 group-hover:text-white text-base"></i>

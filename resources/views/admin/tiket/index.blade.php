@@ -3,7 +3,13 @@
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
                 <h1 class="text-2xl font-extrabold text-slate-800 tracking-tight">Pemesanan Tiket</h1>
-                <p class="text-sm text-slate-500 mt-0.5">Riwayat seluruh transaksi tiket wahana.</p>
+                <p class="text-sm text-slate-500 mt-0.5">
+                    @if (auth()->user()->isAdminWahana())
+                        Riwayat transaksi tiket khusus wahana <strong>{{ auth()->user()->kapal?->nama_kapal ?? '-' }}</strong> (mode lihat).
+                    @else
+                        Riwayat seluruh transaksi tiket wahana.
+                    @endif
+                </p>
             </div>
             <div class="flex items-center gap-2.5">
                 <button type="button" onclick="openBluetoothModal()"
@@ -14,11 +20,13 @@
                     <span id="bt-header-text">Printer Bluetooth</span>
                 </button>
 
-                <a href="{{ route('admin.tiket.create') }}"
-                    class="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-5 py-2.5 rounded-2xl shadow-sm shadow-blue-200 transition">
-                    <i class="fa-solid fa-plus"></i>
-                    Buat Tiket
-                </a>
+                @if (! auth()->user()->isAdminWahana())
+                    <a href="{{ route('admin.tiket.create') }}"
+                        class="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-5 py-2.5 rounded-2xl shadow-sm shadow-blue-200 transition">
+                        <i class="fa-solid fa-plus"></i>
+                        Buat Tiket
+                    </a>
+                @endif
             </div>
         </div>
     </x-slot>
@@ -45,35 +53,7 @@
         </div>
     @endif
 
-    {{-- Stats --}}
-    @php
-        $hasDateFilter = !empty($tanggalMulai) || !empty($tanggalSelesai);
-        $statsBase = \App\Models\Tiket::query();
-        if (!empty($tanggalMulai)) {
-            $statsBase->whereDate('tanggal_pemesanan', '>=', $tanggalMulai);
-        }
-        if (!empty($tanggalSelesai)) {
-            $statsBase->whereDate('tanggal_pemesanan', '<=', $tanggalSelesai);
-        }
-
-        $totalTiket = (clone $statsBase)->count();
-        $pending    = (clone $statsBase)->where('status', \App\Models\Tiket::STATUS_PENDING)->count();
-        $selesai    = (clone $statsBase)->where('status', \App\Models\Tiket::STATUS_SELESAI)->count();
-        $dibatalkan = (clone $statsBase)->where('status', \App\Models\Tiket::STATUS_BATAL)->count();
-
-        if ($hasDateFilter) {
-            $pendapatan = (clone $statsBase)
-                ->where('status', '!=', \App\Models\Tiket::STATUS_BATAL)
-                ->sum('total_bayar');
-            $labelPendapatan = 'Pendapatan Periode Ini';
-        } else {
-            $pendapatan = \App\Models\Tiket::where('status', '!=', \App\Models\Tiket::STATUS_BATAL)
-                ->whereMonth('tanggal_pemesanan', now()->month)
-                ->whereYear('tanggal_pemesanan', now()->year)
-                ->sum('total_bayar');
-            $labelPendapatan = 'Pendapatan Bulan Ini';
-        }
-    @endphp
+    {{-- Stats (Dihitung terfilter di TiketController) --}}
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
         <div class="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs flex items-center gap-3.5">
             <div class="w-11 h-11 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600 text-lg shrink-0">
@@ -276,13 +256,15 @@
                                         <span class="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
                                             <i class="fa-solid fa-money-bill-wave text-[10px]"></i> Tunai
                                         </span>
-                                    @else
+                                    @elseif (! auth()->user()->isAdminWahana())
                                         <a href="{{ route('admin.tiket.edit', $tiket) }}"
                                             class="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-blue-50 text-slate-400 hover:text-blue-600 border border-dashed border-slate-200 hover:border-blue-300 transition"
                                             title="Klik untuk mengisi jenis pembayaran">
                                             <span>-</span>
                                             <i class="fa-solid fa-pen text-[9px]"></i>
                                         </a>
+                                    @else
+                                        <span class="inline-flex items-center text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-50 text-slate-400 border border-slate-200">-</span>
                                     @endif
                                 </td>
                                 {{-- Status --}}
@@ -318,11 +300,13 @@
                                             <i class="fa-solid fa-eye text-sm"></i>
                                         </a>
 
-                                        <a href="{{ route('admin.tiket.edit', $tiket) }}"
-                                            class="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition"
-                                            title="Edit Tiket / Jenis Pembayaran">
-                                            <i class="fa-solid fa-pen-to-square text-sm"></i>
-                                        </a>
+                                        @if (! auth()->user()->isAdminWahana())
+                                            <a href="{{ route('admin.tiket.edit', $tiket) }}"
+                                                class="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition"
+                                                title="Edit Tiket / Jenis Pembayaran">
+                                                <i class="fa-solid fa-pen-to-square text-sm"></i>
+                                            </a>
+                                        @endif
 
                                         @if ($tiket->status !== -1)
                                             <button type="button"
@@ -354,8 +338,8 @@
                                             </a>
                                         @endif
 
-                                        {{-- Tombol Batalkan Pesanan (Bisa digunakan kasir jika salah input, status menjadi -1) --}}
-                                        @if ($tiket->status === 0)
+                                        {{-- Tombol Batalkan Pesanan (Bisa digunakan kasir/superadmin jika salah input, status menjadi -1) --}}
+                                        @if (! auth()->user()->isAdminWahana() && $tiket->status === 0)
                                             <form method="POST" action="{{ route('admin.tiket.cancel', $tiket) }}"
                                                 onsubmit="return confirmAction(event, {
                                                     title: 'Batalkan Pesanan Tiket?',

@@ -89,8 +89,8 @@
                         </a>
                         @endif
 
-                        <!-- Pemesanan & Pengeluaran (Superadmin & Kasir) -->
-                        @if (Auth::user()->isSuperadmin() || Auth::user()->isKasir())
+                        <!-- Pemesanan & Pengeluaran (Superadmin, Kasir, & Admin Wahana) -->
+                        @if (Auth::user()->isSuperadmin() || Auth::user()->isKasir() || Auth::user()->isAdminWahana())
                         <a href="{{ route('admin.tiket.index') }}"
                             class="flex items-center gap-3.5 px-4 py-3 text-sm font-medium rounded-2xl transition duration-150 {{ request()->routeIs('admin.tiket.*') ? 'bg-blue-50 text-blue-600 font-semibold' : 'text-slate-500 hover:text-blue-600 hover:bg-slate-50' }}">
                             <i class="fa-solid fa-calendar-days w-5 text-center text-base"></i>
@@ -122,8 +122,8 @@
                         </a>
                         @endif
 
-                        <!-- Laporan (Superadmin & Kasir) -->
-                        @if (Auth::user()->isSuperadmin() || Auth::user()->isKasir())
+                        <!-- Laporan (Superadmin, Kasir, & Admin Wahana) -->
+                        @if (Auth::user()->isSuperadmin() || Auth::user()->isKasir() || Auth::user()->isAdminWahana())
                         <a href="{{ route('admin.laporan.index') }}"
                             class="flex items-center gap-3.5 px-4 py-3 text-sm font-medium rounded-2xl {{ request()->routeIs('admin.laporan.*') ? 'bg-blue-50 text-blue-600 font-semibold' : 'text-slate-500 hover:text-blue-600 hover:bg-slate-50' }} transition duration-150">
                             <i class="fa-solid fa-chart-line w-5 text-center text-base"></i>
@@ -183,8 +183,8 @@
                         <i class="fa-solid fa-bars text-xl"></i>
                     </button>
 
-                    <!-- Search Input (Khusus Superadmin & Kasir) -->
-                    @if (Auth::user()->isSuperadmin() || Auth::user()->isKasir())
+                    <!-- Search Input (Khusus Superadmin, Kasir, & Admin Wahana) -->
+                    @if (Auth::user()->isSuperadmin() || Auth::user()->isKasir() || Auth::user()->isAdminWahana())
                     <form method="GET" action="{{ route('admin.tiket.index') }}" class="relative w-full max-w-xs sm:max-w-sm lg:max-w-md">
                         <div
                             class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">

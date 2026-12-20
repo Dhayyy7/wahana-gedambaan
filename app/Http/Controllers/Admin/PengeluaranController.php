@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StorePengeluaranRequest;
 use App\Http\Requests\Admin\UpdatePengeluaranRequest;
+use App\Models\Kapal;
 use App\Models\Pengeluaran;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -17,11 +19,30 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class PengeluaranController extends Controller
 {
     /**
-     * Daftar catatan pengeluaran dengan filter rentang tanggal dan pencarian.
+     * Bangun query catatan pengeluaran terfilter beserta metadata periode.
+     *
+     * @return array{
+     *     query: Builder<Pengeluaran>,
+     *     search: mixed,
+     *     kapalId: string,
+     *     tanggalMulai: mixed,
+     *     tanggalSelesai: mixed,
+     *     periodeLabel: string,
+     *     scopedKapalId: int|null
+     * }
      */
-    public function index(Request $request): View
+    private function buildFilteredContext(Request $request): array
     {
+        Pengeluaran::ensureSchemaUpdated();
+
+        /** @var User|null $user */
+        $user = $request->user();
+        $scopedKapalId = $user?->scopedKapalId();
+
         $search = $request->input('search');
+        $kapalId = $scopedKapalId !== null
+            ? (string) $scopedKapalId
+            : (string) $request->input('kapal_id', 'all');
         $tanggalMulai = $request->input('tanggal_mulai');
         $tanggalSelesai = $request->input('tanggal_selesai');
 
@@ -29,30 +50,68 @@ class PengeluaranController extends Controller
             [$tanggalMulai, $tanggalSelesai] = [$tanggalSelesai, $tanggalMulai];
         }
 
-        $baseQuery = Pengeluaran::with('user');
+        $query = Pengeluaran::with(['user', 'kapal']);
+
+        if ($scopedKapalId !== null) {
+            $query->where('kapal_id', $scopedKapalId);
+        } elseif ($kapalId === 'umum') {
+            $query->whereNull('kapal_id');
+        } elseif ($kapalId !== 'all' && $kapalId !== '') {
+            $query->where('kapal_id', (int) $kapalId);
+        }
 
         if (! empty($tanggalMulai)) {
-            $baseQuery->whereDate('tanggal_pengeluaran', '>=', $tanggalMulai);
+            $query->whereDate('tanggal_pengeluaran', '>=', $tanggalMulai);
         }
 
         if (! empty($tanggalSelesai)) {
-            $baseQuery->whereDate('tanggal_pengeluaran', '<=', $tanggalSelesai);
+            $query->whereDate('tanggal_pengeluaran', '<=', $tanggalSelesai);
         }
 
         if ($request->filled('search')) {
             $keyword = trim((string) $search);
-            $baseQuery->where(function ($q) use ($keyword) {
+            $query->where(function ($q) use ($keyword) {
                 $q->where('kode_pengeluaran', 'like', "%{$keyword}%")
                     ->orWhere('nama_pengeluaran', 'like', "%{$keyword}%")
                     ->orWhere('keterangan', 'like', "%{$keyword}%");
             });
         }
 
+        if (! empty($tanggalMulai) || ! empty($tanggalSelesai)) {
+            $startFmt = ! empty($tanggalMulai) ? Carbon::parse($tanggalMulai)->format('d M Y') : 'Awal';
+            $endFmt = ! empty($tanggalSelesai) ? Carbon::parse($tanggalSelesai)->format('d M Y') : 'Sekarang';
+            $periodeLabel = "{$startFmt} s/d {$endFmt}";
+        } else {
+            $periodeLabel = 'Semua Periode';
+        }
+
+        return compact(
+            'query',
+            'search',
+            'kapalId',
+            'tanggalMulai',
+            'tanggalSelesai',
+            'periodeLabel',
+            'scopedKapalId'
+        );
+    }
+
+    /**
+     * Daftar catatan pengeluaran dengan filter rentang tanggal, wahana, dan pencarian.
+     */
+    public function index(Request $request): View
+    {
+        $context = $this->buildFilteredContext($request);
+        $baseQuery = $context['query'];
+        $scopedKapalId = $context['scopedKapalId'];
+
         $statsQuery = clone $baseQuery;
         $totalCatatan = (clone $statsQuery)->count();
         $totalPengeluaran = (float) (clone $statsQuery)->sum('nominal');
         $pengeluaranTerbesar = (float) ((clone $statsQuery)->max('nominal') ?? 0);
-        $pengeluaranHariIni = (float) Pengeluaran::whereDate('tanggal_pengeluaran', today())->sum('nominal');
+        $pengeluaranHariIni = (float) Pengeluaran::when($scopedKapalId !== null, fn ($q) => $q->where('kapal_id', $scopedKapalId))
+            ->whereDate('tanggal_pengeluaran', today())
+            ->sum('nominal');
 
         $pengeluarans = (clone $baseQuery)
             ->orderByDesc('tanggal_pengeluaran')
@@ -60,16 +119,20 @@ class PengeluaranController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        return view('admin.pengeluaran.index', compact(
-            'pengeluarans',
-            'search',
-            'tanggalMulai',
-            'tanggalSelesai',
-            'totalCatatan',
-            'totalPengeluaran',
-            'pengeluaranTerbesar',
-            'pengeluaranHariIni'
-        ));
+        $kapals = Kapal::orderBy('nama_kapal')->get(['id', 'nama_kapal', 'kode_kapal']);
+
+        return view('admin.pengeluaran.index', [
+            'pengeluarans' => $pengeluarans,
+            'kapals' => $kapals,
+            'search' => $context['search'],
+            'kapalId' => $context['kapalId'],
+            'tanggalMulai' => $context['tanggalMulai'],
+            'tanggalSelesai' => $context['tanggalSelesai'],
+            'totalCatatan' => $totalCatatan,
+            'totalPengeluaran' => $totalPengeluaran,
+            'pengeluaranTerbesar' => $pengeluaranTerbesar,
+            'pengeluaranHariIni' => $pengeluaranHariIni,
+        ]);
     }
 
     /**
@@ -77,7 +140,11 @@ class PengeluaranController extends Controller
      */
     public function create(): View
     {
-        return view('admin.pengeluaran.create');
+        Pengeluaran::ensureSchemaUpdated();
+
+        $kapals = Kapal::orderBy('nama_kapal')->get(['id', 'nama_kapal', 'kode_kapal']);
+
+        return view('admin.pengeluaran.create', compact('kapals'));
     }
 
     /**
@@ -85,9 +152,12 @@ class PengeluaranController extends Controller
      */
     public function store(StorePengeluaranRequest $request): RedirectResponse
     {
+        Pengeluaran::ensureSchemaUpdated();
+
         $pengeluaran = Pengeluaran::create([
             'kode_pengeluaran' => Pengeluaran::generateKodePengeluaran($request->tanggal_pengeluaran),
             'user_id' => auth()->id(),
+            'kapal_id' => $request->filled('kapal_id') ? (int) $request->kapal_id : null,
             'tanggal_pengeluaran' => $request->tanggal_pengeluaran,
             'nama_pengeluaran' => $request->nama_pengeluaran,
             'nominal' => $request->nominal,
@@ -112,7 +182,11 @@ class PengeluaranController extends Controller
      */
     public function edit(Pengeluaran $pengeluaran): View
     {
-        return view('admin.pengeluaran.edit', compact('pengeluaran'));
+        Pengeluaran::ensureSchemaUpdated();
+
+        $kapals = Kapal::orderBy('nama_kapal')->get(['id', 'nama_kapal', 'kode_kapal']);
+
+        return view('admin.pengeluaran.edit', compact('pengeluaran', 'kapals'));
     }
 
     /**
@@ -120,7 +194,10 @@ class PengeluaranController extends Controller
      */
     public function update(UpdatePengeluaranRequest $request, Pengeluaran $pengeluaran): RedirectResponse
     {
+        Pengeluaran::ensureSchemaUpdated();
+
         $pengeluaran->update([
+            'kapal_id' => $request->filled('kapal_id') ? (int) $request->kapal_id : null,
             'tanggal_pengeluaran' => $request->tanggal_pengeluaran,
             'nama_pengeluaran' => $request->nama_pengeluaran,
             'nominal' => $request->nominal,
@@ -158,31 +235,17 @@ class PengeluaranController extends Controller
      */
     public function exportExcel(Request $request): Response
     {
-        $search = $request->input('search');
-        $tanggalMulai = $request->input('tanggal_mulai');
-        $tanggalSelesai = $request->input('tanggal_selesai');
+        $context = $this->buildFilteredContext($request);
+        $query = $context['query'];
+        $periodeLabel = $context['periodeLabel'];
 
-        if ($tanggalMulai && $tanggalSelesai && $tanggalMulai > $tanggalSelesai) {
-            [$tanggalMulai, $tanggalSelesai] = [$tanggalSelesai, $tanggalMulai];
-        }
-
-        $query = Pengeluaran::with('user');
-
-        if (! empty($tanggalMulai)) {
-            $query->whereDate('tanggal_pengeluaran', '>=', $tanggalMulai);
-        }
-
-        if (! empty($tanggalSelesai)) {
-            $query->whereDate('tanggal_pengeluaran', '<=', $tanggalSelesai);
-        }
-
-        if ($request->filled('search')) {
-            $keyword = trim((string) $search);
-            $query->where(function ($q) use ($keyword) {
-                $q->where('kode_pengeluaran', 'like', "%{$keyword}%")
-                    ->orWhere('nama_pengeluaran', 'like', "%{$keyword}%")
-                    ->orWhere('keterangan', 'like', "%{$keyword}%");
-            });
+        if ($context['kapalId'] === 'umum') {
+            $periodeLabel .= ' • Kategori: Pengeluaran Umum';
+        } elseif ($context['kapalId'] !== 'all' && $context['kapalId'] !== '') {
+            $kapal = Kapal::find((int) $context['kapalId']);
+            if ($kapal) {
+                $periodeLabel .= " • Wahana: {$kapal->nama_kapal}";
+            }
         }
 
         $statsQuery = clone $query;
@@ -194,14 +257,6 @@ class PengeluaranController extends Controller
             ->orderBy('tanggal_pengeluaran', 'asc')
             ->orderBy('id', 'asc')
             ->get();
-
-        if (! empty($tanggalMulai) || ! empty($tanggalSelesai)) {
-            $startFmt = ! empty($tanggalMulai) ? Carbon::parse($tanggalMulai)->format('d M Y') : 'Awal';
-            $endFmt = ! empty($tanggalSelesai) ? Carbon::parse($tanggalSelesai)->format('d M Y') : 'Sekarang';
-            $periodeLabel = "{$startFmt} s/d {$endFmt}";
-        } else {
-            $periodeLabel = 'Semua Periode';
-        }
 
         $bulanStr = now()->format('m');
         $tahun = now()->year;
@@ -229,39 +284,17 @@ class PengeluaranController extends Controller
      */
     public function exportCsv(Request $request): StreamedResponse
     {
-        $search = $request->input('search');
-        $tanggalMulai = $request->input('tanggal_mulai');
-        $tanggalSelesai = $request->input('tanggal_selesai');
+        $context = $this->buildFilteredContext($request);
+        $query = $context['query'];
+        $periodeLabel = $context['periodeLabel'];
 
-        if ($tanggalMulai && $tanggalSelesai && $tanggalMulai > $tanggalSelesai) {
-            [$tanggalMulai, $tanggalSelesai] = [$tanggalSelesai, $tanggalMulai];
-        }
-
-        $query = Pengeluaran::with('user');
-
-        if (! empty($tanggalMulai)) {
-            $query->whereDate('tanggal_pengeluaran', '>=', $tanggalMulai);
-        }
-
-        if (! empty($tanggalSelesai)) {
-            $query->whereDate('tanggal_pengeluaran', '<=', $tanggalSelesai);
-        }
-
-        if ($request->filled('search')) {
-            $keyword = trim((string) $search);
-            $query->where(function ($q) use ($keyword) {
-                $q->where('kode_pengeluaran', 'like', "%{$keyword}%")
-                    ->orWhere('nama_pengeluaran', 'like', "%{$keyword}%")
-                    ->orWhere('keterangan', 'like', "%{$keyword}%");
-            });
-        }
-
-        if (! empty($tanggalMulai) || ! empty($tanggalSelesai)) {
-            $startFmt = ! empty($tanggalMulai) ? Carbon::parse($tanggalMulai)->format('d M Y') : 'Awal';
-            $endFmt = ! empty($tanggalSelesai) ? Carbon::parse($tanggalSelesai)->format('d M Y') : 'Sekarang';
-            $periodeLabel = "{$startFmt} s/d {$endFmt}";
-        } else {
-            $periodeLabel = 'Semua Periode';
+        if ($context['kapalId'] === 'umum') {
+            $periodeLabel .= ' • Kategori: Pengeluaran Umum';
+        } elseif ($context['kapalId'] !== 'all' && $context['kapalId'] !== '') {
+            $kapal = Kapal::find((int) $context['kapalId']);
+            if ($kapal) {
+                $periodeLabel .= " • Wahana: {$kapal->nama_kapal}";
+            }
         }
 
         $filename = 'laporan-pengeluaran-gedambaan-'.now()->format('Ymd').'.csv';
@@ -281,6 +314,7 @@ class PengeluaranController extends Controller
                 'No',
                 'Kode Pengeluaran',
                 'Tanggal Pengeluaran',
+                'Wahana',
                 'Nama Pengeluaran',
                 'Keterangan',
                 'Dicatat Oleh',
@@ -296,6 +330,7 @@ class PengeluaranController extends Controller
                         $no++,
                         $item->kode_pengeluaran,
                         $item->tanggal_pengeluaran ? $item->tanggal_pengeluaran->format('d/m/Y') : '-',
+                        $item->kapal ? $item->kapal->nama_kapal : 'Umum',
                         $item->nama_pengeluaran,
                         $item->keterangan ?? '-',
                         $item->user ? $item->user->name : '-',
@@ -304,7 +339,7 @@ class PengeluaranController extends Controller
                 }
             });
 
-            fputcsv($handle, ['', '', '', '', '', 'TOTAL PENGELUARAN', $total], ';');
+            fputcsv($handle, ['', '', '', '', '', '', 'TOTAL PENGELUARAN', $total], ';');
 
             fclose($handle);
         }, $filename, [
@@ -313,4 +348,3 @@ class PengeluaranController extends Controller
         ]);
     }
 }
-

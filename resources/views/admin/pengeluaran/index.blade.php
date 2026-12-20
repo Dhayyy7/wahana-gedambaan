@@ -3,7 +3,13 @@
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
                 <h1 class="text-2xl font-extrabold text-slate-800 tracking-tight">Catatan Pengeluaran</h1>
-                <p class="text-sm text-slate-500 mt-0.5">Kelola dan rekap seluruh catatan pengeluaran operasional wahana.</p>
+                <p class="text-sm text-slate-500 mt-0.5">
+                    @if (auth()->user()->isAdminWahana())
+                        Rekap catatan pengeluaran khusus wahana <strong>{{ auth()->user()->kapal?->nama_kapal ?? '-' }}</strong> (mode lihat).
+                    @else
+                        Kelola dan rekap seluruh catatan pengeluaran operasional wahana.
+                    @endif
+                </p>
             </div>
             <div class="flex flex-wrap items-center gap-2.5">
                 {{-- Tombol Export Excel Terformat --}}
@@ -23,13 +29,15 @@
                     <span>CSV</span>
                 </a>
 
-                {{-- Tombol Tambah Pengeluaran --}}
-                <a href="{{ route('admin.pengeluaran.create') }}"
-                    style="background-color: #2563eb; color: #ffffff;"
-                    class="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 active:scale-98 text-white text-sm font-bold px-5 py-2.5 rounded-2xl shadow-sm shadow-blue-200 transition">
-                    <i class="fa-solid fa-plus"></i>
-                    <span>Catat Pengeluaran</span>
-                </a>
+                @if (! auth()->user()->isAdminWahana())
+                    {{-- Tombol Tambah Pengeluaran --}}
+                    <a href="{{ route('admin.pengeluaran.create') }}"
+                        style="background-color: #2563eb; color: #ffffff;"
+                        class="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 active:scale-98 text-white text-sm font-bold px-5 py-2.5 rounded-2xl shadow-sm shadow-blue-200 transition">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>Catat Pengeluaran</span>
+                    </a>
+                @endif
             </div>
         </div>
     </x-slot>
@@ -120,7 +128,7 @@
 
     {{-- Filter & Search Bar --}}
     <div class="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs mb-6">
-        <form method="GET" action="{{ route('admin.pengeluaran.index') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 items-end">
+        <form method="GET" action="{{ route('admin.pengeluaran.index') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3.5 items-end">
             {{-- Pencarian --}}
             <div class="sm:col-span-2">
                 <label for="search" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">
@@ -129,6 +137,28 @@
                 <input type="text" name="search" id="search" value="{{ $search ?? '' }}"
                     placeholder="Cari kode, nama pengeluaran, atau keterangan..."
                     class="w-full px-3.5 py-2.5 bg-slate-50/70 focus:bg-white text-xs sm:text-sm text-slate-700 placeholder-slate-400 rounded-2xl border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition outline-none" />
+            </div>
+
+            {{-- Filter Wahana --}}
+            <div>
+                <label for="kapal_id" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                    <i class="fa-solid fa-ship mr-1 text-slate-400"></i> Wahana
+                </label>
+                @if (auth()->user()->isAdminWahana())
+                    <input type="text" value="{{ auth()->user()->kapal?->nama_kapal ?? 'Belum Ditentukan' }}" disabled
+                        class="w-full text-xs sm:text-sm font-semibold text-cyan-800 rounded-2xl border-cyan-200 bg-cyan-50/70 py-2.5 px-3.5 cursor-not-allowed" />
+                @else
+                    <select name="kapal_id" id="kapal_id"
+                        class="w-full text-xs sm:text-sm font-medium rounded-2xl border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 py-2.5 transition">
+                        <option value="all" {{ ($kapalId ?? 'all') === 'all' ? 'selected' : '' }}>Semua Wahana</option>
+                        <option value="umum" {{ ($kapalId ?? '') === 'umum' ? 'selected' : '' }}>Pengeluaran Umum</option>
+                        @foreach ($kapals as $kapal)
+                            <option value="{{ $kapal->id }}" {{ (string) ($kapalId ?? '') === (string) $kapal->id ? 'selected' : '' }}>
+                                {{ $kapal->nama_kapal }}
+                            </option>
+                        @endforeach
+                    </select>
+                @endif
             </div>
 
             {{-- Filter Dari Tanggal --}}
@@ -157,7 +187,7 @@
                     <i class="fa-solid fa-filter"></i>
                     <span>Terapkan</span>
                 </button>
-                @if (!empty($search) || !empty($tanggalMulai) || !empty($tanggalSelesai))
+                @if (!empty($search) || !empty($tanggalMulai) || !empty($tanggalSelesai) || (! auth()->user()->isAdminWahana() && ($kapalId ?? 'all') !== 'all'))
                     <a href="{{ route('admin.pengeluaran.index') }}"
                         class="p-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-2xl transition shrink-0"
                         title="Reset Filter">
@@ -189,12 +219,14 @@
                 <p class="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
                     Tidak ditemukan data pengeluaran pada periode atau kata kunci pencarian ini.
                 </p>
-                <a href="{{ route('admin.pengeluaran.create') }}"
-                    style="background-color: #2563eb; color: #ffffff;"
-                    class="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition">
-                    <i class="fa-solid fa-plus"></i>
-                    <span>Catat Pengeluaran Pertama</span>
-                </a>
+                @if (! auth()->user()->isAdminWahana())
+                    <a href="{{ route('admin.pengeluaran.create') }}"
+                        style="background-color: #2563eb; color: #ffffff;"
+                        class="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 transition">
+                        <i class="fa-solid fa-plus"></i>
+                        <span>Catat Pengeluaran Pertama</span>
+                    </a>
+                @endif
             </div>
         @else
             <div class="overflow-x-auto">
@@ -204,11 +236,14 @@
                             <th class="px-5 py-3.5">No</th>
                             <th class="px-5 py-3.5">Kode</th>
                             <th class="px-5 py-3.5">Tanggal</th>
+                            <th class="px-5 py-3.5">Wahana</th>
                             <th class="px-5 py-3.5">Nama Pengeluaran</th>
                             <th class="px-5 py-3.5 hidden md:table-cell">Keterangan</th>
                             <th class="px-5 py-3.5 hidden lg:table-cell">Dicatat Oleh</th>
                             <th class="px-5 py-3.5 text-right">Nominal</th>
-                            <th class="px-5 py-3.5 text-right">Aksi</th>
+                            @if (! auth()->user()->isAdminWahana())
+                                <th class="px-5 py-3.5 text-right">Aksi</th>
+                            @endif
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -225,6 +260,17 @@
                                 <td class="px-5 py-3.5 text-slate-600 text-xs whitespace-nowrap">
                                     {{ $item->tanggal_pengeluaran ? $item->tanggal_pengeluaran->format('d M Y') : '-' }}
                                 </td>
+                                <td class="px-5 py-3.5 text-xs whitespace-nowrap">
+                                    @if ($item->kapal)
+                                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
+                                            {{ $item->kapal->nama_kapal }}
+                                        </span>
+                                    @else
+                                        <span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-50 text-slate-500 border border-slate-200 font-medium">
+                                            Umum
+                                        </span>
+                                    @endif
+                                </td>
                                 <td class="px-5 py-3.5">
                                     <p class="font-bold text-slate-800">{{ $item->nama_pengeluaran }}</p>
                                     @if ($item->keterangan)
@@ -240,34 +286,36 @@
                                 <td class="px-5 py-3.5 text-right font-extrabold text-rose-600 whitespace-nowrap">
                                     Rp {{ number_format($item->nominal, 0, ',', '.') }}
                                 </td>
-                                <td class="px-5 py-3.5">
-                                    <div class="flex items-center justify-end gap-1.5">
-                                        <a href="{{ route('admin.pengeluaran.edit', $item) }}"
-                                            class="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition"
-                                            title="Edit Pengeluaran">
-                                            <i class="fa-solid fa-pen-to-square text-sm"></i>
-                                        </a>
+                                @if (! auth()->user()->isAdminWahana())
+                                    <td class="px-5 py-3.5">
+                                        <div class="flex items-center justify-end gap-1.5">
+                                            <a href="{{ route('admin.pengeluaran.edit', $item) }}"
+                                                class="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition"
+                                                title="Edit Pengeluaran">
+                                                <i class="fa-solid fa-pen-to-square text-sm"></i>
+                                            </a>
 
-                                        @if (auth()->user()->isSuperadmin())
-                                            <form method="POST" action="{{ route('admin.pengeluaran.destroy', $item) }}"
-                                                onsubmit="return confirmAction(event, {
-                                                    title: 'Hapus Catatan Pengeluaran?',
-                                                    text: 'Apakah Anda yakin ingin menghapus pengeluaran {{ $item->nama_pengeluaran }} (Rp {{ number_format($item->nominal, 0, ',', '.') }})?',
-                                                    type: 'danger',
-                                                    confirmText: 'Ya, Hapus',
-                                                    cancelText: 'Batal'
-                                                })">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit"
-                                                    class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition cursor-pointer"
-                                                    title="Hapus Pengeluaran (Superadmin)">
-                                                    <i class="fa-solid fa-trash text-sm"></i>
-                                                </button>
-                                            </form>
-                                        @endif
-                                    </div>
-                                </td>
+                                            @if (auth()->user()->isSuperadmin())
+                                                <form method="POST" action="{{ route('admin.pengeluaran.destroy', $item) }}"
+                                                    onsubmit="return confirmAction(event, {
+                                                        title: 'Hapus Catatan Pengeluaran?',
+                                                        text: 'Apakah Anda yakin ingin menghapus pengeluaran {{ $item->nama_pengeluaran }} (Rp {{ number_format($item->nominal, 0, ',', '.') }})?',
+                                                        type: 'danger',
+                                                        confirmText: 'Ya, Hapus',
+                                                        cancelText: 'Batal'
+                                                    })">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit"
+                                                        class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition cursor-pointer"
+                                                        title="Hapus Pengeluaran (Superadmin)">
+                                                        <i class="fa-solid fa-trash text-sm"></i>
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    </td>
+                                @endif
                             </tr>
                         @endforeach
                     </tbody>

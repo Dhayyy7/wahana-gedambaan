@@ -51,6 +51,25 @@
                 </div>
             </div>
 
+            {{-- Wahana Terkait --}}
+            <div>
+                <label for="kapal_id" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                    Wahana Terkait <span class="text-slate-400 font-normal text-xs">(Opsional — kosongkan jika pengeluaran umum)</span>
+                </label>
+                <select id="kapal_id" name="kapal_id"
+                    class="w-full rounded-xl border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 text-sm py-2.5 px-3.5 transition">
+                    <option value="">Pengeluaran Umum (Semua Wahana)</option>
+                    @foreach ($kapals as $kapal)
+                        <option value="{{ $kapal->id }}" {{ (string) old('kapal_id', $pengeluaran->kapal_id) === (string) $kapal->id ? 'selected' : '' }}>
+                            {{ $kapal->nama_kapal }} ({{ $kapal->kode_kapal }})
+                        </option>
+                    @endforeach
+                </select>
+                @error('kapal_id')
+                    <p class="text-xs text-rose-600 mt-1.5">{{ $message }}</p>
+                @enderror
+            </div>
+
             {{-- Nama Pengeluaran --}}
             <div>
                 <label for="nama_pengeluaran" class="block text-sm font-semibold text-slate-700 mb-1.5">

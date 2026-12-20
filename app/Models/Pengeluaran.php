@@ -6,7 +6,10 @@ use Database\Factories\PengeluaranFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 
 class Pengeluaran extends Model
 {
@@ -17,6 +20,7 @@ class Pengeluaran extends Model
     protected $fillable = [
         'kode_pengeluaran',
         'user_id',
+        'kapal_id',
         'tanggal_pengeluaran',
         'nama_pengeluaran',
         'nominal',
@@ -29,6 +33,7 @@ class Pengeluaran extends Model
     protected function casts(): array
     {
         return [
+            'kapal_id' => 'integer',
             'tanggal_pengeluaran' => 'date',
             'nominal' => 'decimal:2',
         ];
@@ -40,6 +45,42 @@ class Pengeluaran extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Relasi ke wahana terkait (null jika pengeluaran umum).
+     */
+    public function kapal(): BelongsTo
+    {
+        return $this->belongsTo(Kapal::class);
+    }
+
+    /**
+     * Pastikan kolom kapal_id tersedia di tabel pengeluarans (kompatibilitas shared hosting tanpa SSH).
+     */
+    public static function ensureSchemaUpdated(): void
+    {
+        try {
+            if (Cache::get('schema_pengeluarans_kapal_id_ready')) {
+                return;
+            }
+
+            if (Schema::hasTable('pengeluarans')) {
+                if (! Schema::hasColumn('pengeluarans', 'kapal_id')) {
+                    Schema::table('pengeluarans', function (Blueprint $table) {
+                        $table->foreignId('kapal_id')
+                            ->nullable()
+                            ->after('user_id')
+                            ->constrained('kapals')
+                            ->nullOnDelete();
+                    });
+                }
+
+                Cache::forever('schema_pengeluarans_kapal_id_ready', true);
+            }
+        } catch (\Throwable) {
+            // Abaikan jika koneksi DB belum siap
+        }
     }
 
     /**
@@ -64,4 +105,3 @@ class Pengeluaran extends Model
         return $prefix.str_pad((string) $urutan, 4, '0', STR_PAD_LEFT);
     }
 }
-

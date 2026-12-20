@@ -23,6 +23,10 @@ class TiketController extends Controller
     {
         Tiket::syncExpiredTickets();
 
+        /** @var User|null $user */
+        $user = $request->user();
+        $scopedKapalId = $user?->scopedKapalId();
+
         $search = $request->input('search');
         $status = $request->input('status', 'all');
         $metodePembayaran = $request->input('metode_pembayaran', 'all');
@@ -33,7 +37,36 @@ class TiketController extends Controller
             [$tanggalMulai, $tanggalSelesai] = [$tanggalSelesai, $tanggalMulai];
         }
 
-        $query = Tiket::with('kapal');
+        $statsBase = Tiket::when($scopedKapalId !== null, fn ($q) => $q->where('kapal_id', $scopedKapalId));
+        if (! empty($tanggalMulai)) {
+            $statsBase->whereDate('tanggal_pemesanan', '>=', $tanggalMulai);
+        }
+        if (! empty($tanggalSelesai)) {
+            $statsBase->whereDate('tanggal_pemesanan', '<=', $tanggalSelesai);
+        }
+
+        $totalTiket = (clone $statsBase)->count();
+        $pending = (clone $statsBase)->where('status', Tiket::STATUS_PENDING)->count();
+        $selesai = (clone $statsBase)->where('status', Tiket::STATUS_SELESAI)->count();
+        $dibatalkan = (clone $statsBase)->where('status', Tiket::STATUS_BATAL)->count();
+
+        $hasDateFilter = ! empty($tanggalMulai) || ! empty($tanggalSelesai);
+        if ($hasDateFilter) {
+            $pendapatan = (clone $statsBase)
+                ->where('status', '!=', Tiket::STATUS_BATAL)
+                ->sum('total_bayar');
+            $labelPendapatan = 'Pendapatan Periode Ini';
+        } else {
+            $pendapatan = Tiket::when($scopedKapalId !== null, fn ($q) => $q->where('kapal_id', $scopedKapalId))
+                ->where('status', '!=', Tiket::STATUS_BATAL)
+                ->whereMonth('tanggal_pemesanan', now()->month)
+                ->whereYear('tanggal_pemesanan', now()->year)
+                ->sum('total_bayar');
+            $labelPendapatan = 'Pendapatan Bulan Ini';
+        }
+
+        $query = Tiket::with('kapal')
+            ->when($scopedKapalId !== null, fn ($q) => $q->where('kapal_id', $scopedKapalId));
 
         if ($request->filled('search')) {
             $keyword = trim((string) $search);
@@ -78,7 +111,13 @@ class TiketController extends Controller
             'status',
             'metodePembayaran',
             'tanggalMulai',
-            'tanggalSelesai'
+            'tanggalSelesai',
+            'totalTiket',
+            'pending',
+            'selesai',
+            'dibatalkan',
+            'pendapatan',
+            'labelPendapatan'
         ));
     }
 
@@ -165,6 +204,14 @@ class TiketController extends Controller
      */
     public function show(Request $request, Tiket $tiket): View
     {
+        /** @var User|null $user */
+        $user = $request->user();
+        $scopedKapalId = $user?->scopedKapalId();
+
+        if ($scopedKapalId !== null && (int) $tiket->kapal_id !== $scopedKapalId) {
+            abort(403, 'Akses ditolak. Tiket ini bukan untuk wahana yang Anda pantau.');
+        }
+
         if ($tiket->isPending() && $tiket->isExpired()) {
             $tiket->update(['status' => Tiket::STATUS_SELESAI]);
         }
@@ -181,6 +228,7 @@ class TiketController extends Controller
 
             if ($ids->isNotEmpty()) {
                 $loaded = Tiket::with('kapal')
+                    ->when($scopedKapalId !== null, fn ($q) => $q->where('kapal_id', $scopedKapalId))
                     ->whereIn('id', $ids)
                     ->orderBy('id')
                     ->get();
@@ -199,6 +247,14 @@ class TiketController extends Controller
      */
     public function print(Request $request, Tiket $tiket): View
     {
+        /** @var User|null $user */
+        $user = $request->user();
+        $scopedKapalId = $user?->scopedKapalId();
+
+        if ($scopedKapalId !== null && (int) $tiket->kapal_id !== $scopedKapalId) {
+            abort(403, 'Akses ditolak. Tiket ini bukan untuk wahana yang Anda pantau.');
+        }
+
         if ($tiket->isPending() && $tiket->isExpired()) {
             $tiket->update(['status' => Tiket::STATUS_SELESAI]);
         }
@@ -215,6 +271,7 @@ class TiketController extends Controller
 
             if ($ids->isNotEmpty()) {
                 $loaded = Tiket::with('kapal')
+                    ->when($scopedKapalId !== null, fn ($q) => $q->where('kapal_id', $scopedKapalId))
                     ->whereIn('id', $ids)
                     ->orderBy('id')
                     ->get();

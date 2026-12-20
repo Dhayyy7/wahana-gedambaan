@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
+use App\Models\Kapal;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,7 +20,9 @@ class UserController extends Controller
      */
     public function index(Request $request): View
     {
-        $query = User::query();
+        User::ensureSchemaUpdated();
+
+        $query = User::with('kapal');
 
         // Filter pencarian
         if ($search = $request->input('search')) {
@@ -42,13 +45,15 @@ class UserController extends Controller
         $totalSuperadmin = User::where('role', User::ROLE_SUPERADMIN)->count();
         $totalKasir = User::where('role', User::ROLE_KASIR)->count();
         $totalOperator = User::where('role', User::ROLE_OPERATOR)->count();
+        $totalAdminWahana = User::where('role', User::ROLE_ADMIN_WAHANA)->count();
 
         return view('admin.user.index', compact(
             'users',
             'totalUsers',
             'totalSuperadmin',
             'totalKasir',
-            'totalOperator'
+            'totalOperator',
+            'totalAdminWahana'
         ));
     }
 
@@ -57,7 +62,11 @@ class UserController extends Controller
      */
     public function create(): View
     {
-        return view('admin.user.create');
+        User::ensureSchemaUpdated();
+
+        $kapals = Kapal::orderBy('nama_kapal')->get(['id', 'nama_kapal', 'kode_kapal']);
+
+        return view('admin.user.create', compact('kapals'));
     }
 
     /**
@@ -65,13 +74,20 @@ class UserController extends Controller
      */
     public function store(StoreUserRequest $request): RedirectResponse
     {
+        User::ensureSchemaUpdated();
+
+        $role = (int) $request->role;
+
         $user = User::create([
             'name' => $request->name,
             'username' => $request->username,
             'email' => $request->email,
-            'role' => (int) $request->role,
+            'role' => $role,
+            'kapal_id' => $role === User::ROLE_ADMIN_WAHANA ? (int) $request->kapal_id : null,
             'password' => Hash::make($request->password),
         ]);
+
+        $user->load('kapal');
 
         return redirect()
             ->route('admin.users.index')
@@ -91,7 +107,11 @@ class UserController extends Controller
      */
     public function edit(User $user): View
     {
-        return view('admin.user.edit', compact('user'));
+        User::ensureSchemaUpdated();
+
+        $kapals = Kapal::orderBy('nama_kapal')->get(['id', 'nama_kapal', 'kode_kapal']);
+
+        return view('admin.user.edit', compact('user', 'kapals'));
     }
 
     /**
@@ -99,11 +119,16 @@ class UserController extends Controller
      */
     public function update(UpdateUserRequest $request, User $user): RedirectResponse
     {
+        User::ensureSchemaUpdated();
+
+        $role = (int) $request->role;
+
         $data = [
             'name' => $request->name,
             'username' => $request->username,
             'email' => $request->email,
-            'role' => (int) $request->role,
+            'role' => $role,
+            'kapal_id' => $role === User::ROLE_ADMIN_WAHANA ? (int) $request->kapal_id : null,
         ];
 
         // Update password jika diisi

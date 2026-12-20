@@ -37,7 +37,7 @@
     @endif
 
     {{-- Stats Cards Per Role --}}
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
         {{-- Total Users --}}
         <div class="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs flex items-center gap-4">
             <div class="w-11 h-11 rounded-xl bg-slate-100 flex items-center justify-center text-slate-700 text-lg shrink-0">
@@ -81,6 +81,17 @@
                 <p class="text-xs text-slate-500 font-medium">Operator (Flag 3)</p>
             </div>
         </div>
+
+        {{-- Admin Wahana (Flag 4) --}}
+        <div class="bg-white rounded-2xl p-4 border border-slate-100 shadow-xs flex items-center gap-4 col-span-2 sm:col-span-1">
+            <div class="w-11 h-11 rounded-xl bg-cyan-50 flex items-center justify-center text-cyan-600 text-lg shrink-0">
+                <i class="fa-solid fa-eye"></i>
+            </div>
+            <div>
+                <p class="text-2xl font-extrabold text-slate-800">{{ $totalAdminWahana }}</p>
+                <p class="text-xs text-slate-500 font-medium">Admin Wahana (Flag 4)</p>
+            </div>
+        </div>
     </div>
 
     {{-- Filter & Search Bar --}}
@@ -102,6 +113,7 @@
                     <option value="1" {{ request('role') == '1' ? 'selected' : '' }}>Superadmin (1)</option>
                     <option value="2" {{ request('role') == '2' ? 'selected' : '' }}>Kasir (2)</option>
                     <option value="3" {{ request('role') == '3' ? 'selected' : '' }}>Operator (3)</option>
+                    <option value="4" {{ request('role') == '4' ? 'selected' : '' }}>Admin Wahana (4)</option>
                 </select>
             </div>
 
@@ -148,7 +160,7 @@
                                 {{-- User Info --}}
                                 <td class="px-5 py-4">
                                     <div class="flex items-center gap-3">
-                                        <img src="https://ui-avatars.com/api/?name={{ urlencode($user->name) }}&background={{ $user->role === 1 ? '7e22ce' : ($user->role === 2 ? '0284c7' : '059669') }}&color=fff&bold=true"
+                                        <img src="https://ui-avatars.com/api/?name={{ urlencode($user->name) }}&background={{ $user->role === 1 ? '7e22ce' : ($user->role === 2 ? '0284c7' : ($user->role === 4 ? '0891b2' : '059669')) }}&color=fff&bold=true"
                                             alt="{{ $user->name }}"
                                             class="w-10 h-10 rounded-full object-cover shrink-0 ring-2 ring-slate-100" />
                                         <div>
@@ -184,6 +196,11 @@
                                         <span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                                             <i class="fa-solid fa-qrcode text-[11px]"></i>
                                             Operator
+                                        </span>
+                                    @elseif ($user->role === 4)
+                                        <span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-cyan-50 text-cyan-700 border border-cyan-200">
+                                            <i class="fa-solid fa-eye text-[11px]"></i>
+                                            {{ $user->role_label }}
                                         </span>
                                     @else
                                         <span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-slate-50 text-slate-700 border border-slate-200">

@@ -18,13 +18,13 @@
             @method('PUT')
 
             {{-- Card Pilihan Peran (Role) --}}
-            <div class="bg-white rounded-2xl border border-slate-100 shadow-xs p-6 space-y-4">
+            <div x-data="{ selectedRole: '{{ old('role', $user->role) }}' }" class="bg-white rounded-2xl border border-slate-100 shadow-xs p-6 space-y-4">
                 <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
                     <i class="fa-solid fa-id-badge text-blue-500 text-sm"></i>
                     Pilih Peran (Role) <span class="text-red-500">*</span>
                 </h2>
 
-                <div x-data="{ selectedRole: '{{ old('role', $user->role) }}' }" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {{-- Kasir (Flag 2) --}}
                     <label for="role_kasir"
                         @click="selectedRole = '2'"
@@ -90,10 +90,52 @@
                             Akses penuh ke seluruh menu, data wahana, tiket, dan manajemen user.
                         </p>
                     </label>
+
+                    {{-- Admin Wahana (Flag 4) --}}
+                    <label for="role_admin_wahana"
+                        @click="selectedRole = '4'"
+                        class="relative flex flex-col p-4 rounded-2xl border-2 cursor-pointer transition-all duration-150 select-none"
+                        :class="selectedRole == '4' ? 'border-cyan-600 bg-cyan-50/60 ring-2 ring-cyan-100 shadow-xs' : 'border-slate-200 bg-white hover:border-slate-300'">
+                        <input type="radio" id="role_admin_wahana" name="role" value="4"
+                            x-model="selectedRole"
+                            class="sr-only" />
+                        <div class="absolute top-3.5 right-3.5 w-5 h-5 rounded-full border-2 flex items-center justify-center transition"
+                            :class="selectedRole == '4' ? 'border-cyan-600 bg-cyan-600' : 'border-slate-300 bg-white'">
+                            <i class="fa-solid fa-check text-[10px] text-white" x-show="selectedRole == '4'"></i>
+                        </div>
+                        <div class="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center text-lg mb-2.5">
+                            <i class="fa-solid fa-eye"></i>
+                        </div>
+                        <p class="font-bold text-slate-800 text-sm">Admin Wahana</p>
+                        <p class="text-[11px] text-slate-400 font-medium mt-0.5">Flag 4 (Hanya Lihat)</p>
+                        <p class="text-xs text-slate-500 mt-2 leading-relaxed">
+                            Hanya melihat dashboard, pemesanan, pengeluaran, dan laporan khusus 1 wahana (misal Jetski).
+                        </p>
+                    </label>
                 </div>
                 @error('role')
                     <p class="text-red-500 text-xs mt-1 flex items-center gap-1"><i class="fa-solid fa-circle-exclamation"></i> {{ $message }}</p>
                 @enderror
+
+                {{-- Pilih Wahana (Khusus Admin Wahana) --}}
+                <div x-show="selectedRole == '4'" x-cloak class="pt-3 border-t border-slate-100">
+                    <label for="kapal_id" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                        Wahana yang Dipantau <span class="text-red-500">*</span>
+                    </label>
+                    <select id="kapal_id" name="kapal_id"
+                        class="w-full px-4 py-2.5 text-sm rounded-xl border @error('kapal_id') border-red-400 bg-red-50 @else border-slate-200 bg-slate-50 @enderror focus:bg-white focus:border-cyan-500 focus:ring-2 focus:ring-cyan-100 outline-none transition">
+                        <option value="">-- Pilih Wahana (contoh: Jetski) --</option>
+                        @foreach ($kapals as $kapal)
+                            <option value="{{ $kapal->id }}" {{ (string) old('kapal_id', $user->kapal_id) === (string) $kapal->id ? 'selected' : '' }}>
+                                {{ $kapal->nama_kapal }} ({{ $kapal->kode_kapal }})
+                            </option>
+                        @endforeach
+                    </select>
+                    <p class="text-xs text-slate-400 mt-1">Akun ini hanya akan melihat data pemesanan, pengeluaran, dan laporan milik wahana terpilih.</p>
+                    @error('kapal_id')
+                        <p class="text-red-500 text-xs mt-1.5 flex items-center gap-1"><i class="fa-solid fa-circle-exclamation"></i> {{ $message }}</p>
+                    @enderror
+                </div>
             </div>
 
             {{-- Card Informasi Pengguna --}}

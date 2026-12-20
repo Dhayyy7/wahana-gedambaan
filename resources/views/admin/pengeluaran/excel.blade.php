@@ -148,23 +148,24 @@
    <Column ss:Width="38"/>  {{-- 1: No --}}
    <Column ss:Width="120"/> {{-- 2: Kode Pengeluaran --}}
    <Column ss:Width="95"/>  {{-- 3: Tanggal --}}
-   <Column ss:Width="190"/> {{-- 4: Nama Pengeluaran --}}
-   <Column ss:Width="220"/> {{-- 5: Keterangan --}}
-   <Column ss:Width="115"/> {{-- 6: Dicatat Oleh --}}
-   <Column ss:Width="120"/> {{-- 7: Nominal --}}
+   <Column ss:Width="115"/> {{-- 4: Wahana --}}
+   <Column ss:Width="190"/> {{-- 5: Nama Pengeluaran --}}
+   <Column ss:Width="220"/> {{-- 6: Keterangan --}}
+   <Column ss:Width="115"/> {{-- 7: Dicatat Oleh --}}
+   <Column ss:Width="120"/> {{-- 8: Nominal --}}
 
    <Row ss:Height="24">
-    <Cell ss:MergeAcross="6" ss:StyleID="DocTitle">
+    <Cell ss:MergeAcross="7" ss:StyleID="DocTitle">
      <Data ss:Type="String">LAPORAN CATATAN PENGELUARAN WAHANA GEDAMBAAN</Data>
     </Cell>
    </Row>
    <Row ss:Height="18">
-    <Cell ss:MergeAcross="6" ss:StyleID="DocSubtitle">
+    <Cell ss:MergeAcross="7" ss:StyleID="DocSubtitle">
      <Data ss:Type="String">Periode: {{ $periodeLabel }}</Data>
     </Cell>
    </Row>
    <Row ss:Height="16">
-    <Cell ss:MergeAcross="6" ss:StyleID="DocMeta">
+    <Cell ss:MergeAcross="7" ss:StyleID="DocMeta">
      <Data ss:Type="String">Waktu Unduh: {{ now()->format('d/m/Y H:i:s') }} WIB | Dicetak oleh: {{ Auth::user()->name ?? 'Admin' }}</Data>
     </Cell>
    </Row>
@@ -173,12 +174,12 @@
    {{-- KPI Summary Box --}}
    <Row ss:Height="18">
     <Cell ss:MergeAcross="2" ss:StyleID="KpiLabel"><Data ss:Type="String">TOTAL PENGELUARAN</Data></Cell>
-    <Cell ss:MergeAcross="1" ss:StyleID="KpiLabel"><Data ss:Type="String">JUMLAH CATATAN</Data></Cell>
+    <Cell ss:MergeAcross="2" ss:StyleID="KpiLabel"><Data ss:Type="String">JUMLAH CATATAN</Data></Cell>
     <Cell ss:MergeAcross="1" ss:StyleID="KpiLabel"><Data ss:Type="String">PENGELUARAN TERBESAR</Data></Cell>
    </Row>
    <Row ss:Height="22">
     <Cell ss:MergeAcross="2" ss:StyleID="KpiValueExpense"><Data ss:Type="Number">{{ (int) $totalPengeluaran }}</Data></Cell>
-    <Cell ss:MergeAcross="1" ss:StyleID="KpiValue"><Data ss:Type="Number">{{ $totalCatatan }}</Data></Cell>
+    <Cell ss:MergeAcross="2" ss:StyleID="KpiValue"><Data ss:Type="Number">{{ $totalCatatan }}</Data></Cell>
     <Cell ss:MergeAcross="1" ss:StyleID="KpiValueExpense"><Data ss:Type="Number">{{ (int) $pengeluaranTerbesar }}</Data></Cell>
    </Row>
    <Row ss:Height="12"></Row>
@@ -188,6 +189,7 @@
     <Cell ss:StyleID="ColHeader"><Data ss:Type="String">No</Data></Cell>
     <Cell ss:StyleID="ColHeader"><Data ss:Type="String">Kode Pengeluaran</Data></Cell>
     <Cell ss:StyleID="ColHeader"><Data ss:Type="String">Tanggal</Data></Cell>
+    <Cell ss:StyleID="ColHeader"><Data ss:Type="String">Wahana</Data></Cell>
     <Cell ss:StyleID="ColHeader"><Data ss:Type="String">Nama Pengeluaran</Data></Cell>
     <Cell ss:StyleID="ColHeader"><Data ss:Type="String">Keterangan</Data></Cell>
     <Cell ss:StyleID="ColHeader"><Data ss:Type="String">Dicatat Oleh</Data></Cell>
@@ -199,6 +201,7 @@
      <Cell ss:StyleID="CellCenter"><Data ss:Type="Number">{{ $index + 1 }}</Data></Cell>
      <Cell ss:StyleID="CellKode"><Data ss:Type="String">{{ $item->kode_pengeluaran }}</Data></Cell>
      <Cell ss:StyleID="CellCenter"><Data ss:Type="String">{{ $item->tanggal_pengeluaran ? $item->tanggal_pengeluaran->format('d/m/Y') : '-' }}</Data></Cell>
+     <Cell ss:StyleID="CellCenter"><Data ss:Type="String">{{ htmlspecialchars($item->kapal ? $item->kapal->nama_kapal : 'Umum', ENT_XML1, 'UTF-8') }}</Data></Cell>
      <Cell ss:StyleID="CellLeft"><Data ss:Type="String">{{ htmlspecialchars($item->nama_pengeluaran, ENT_XML1, 'UTF-8') }}</Data></Cell>
      <Cell ss:StyleID="CellLeft"><Data ss:Type="String">{{ htmlspecialchars($item->keterangan ?: '-', ENT_XML1, 'UTF-8') }}</Data></Cell>
      <Cell ss:StyleID="CellCenter"><Data ss:Type="String">{{ htmlspecialchars($item->user ? $item->user->name : '-', ENT_XML1, 'UTF-8') }}</Data></Cell>
@@ -206,13 +209,13 @@
     </Row>
    @empty
     <Row ss:Height="24">
-     <Cell ss:MergeAcross="6" ss:StyleID="CellCenter"><Data ss:Type="String">Tidak ada data pengeluaran pada periode ini.</Data></Cell>
+     <Cell ss:MergeAcross="7" ss:StyleID="CellCenter"><Data ss:Type="String">Tidak ada data pengeluaran pada periode ini.</Data></Cell>
     </Row>
    @endforelse
 
    {{-- Baris Grand Total di Bawah --}}
    <Row ss:Height="24">
-    <Cell ss:MergeAcross="5" ss:StyleID="TotalLabel"><Data ss:Type="String">TOTAL PENGELUARAN :</Data></Cell>
+    <Cell ss:MergeAcross="6" ss:StyleID="TotalLabel"><Data ss:Type="String">TOTAL PENGELUARAN :</Data></Cell>
     <Cell ss:StyleID="TotalValue"><Data ss:Type="Number">{{ (int) $totalPengeluaran }}</Data></Cell>
    </Row>
   </Table>

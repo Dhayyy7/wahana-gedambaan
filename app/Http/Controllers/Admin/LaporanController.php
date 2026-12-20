@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Kapal;
 use App\Models\Pengeluaran;
 use App\Models\Tiket;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
@@ -15,13 +17,32 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class LaporanController extends Controller
 {
     /**
-     * Halaman laporan transaksi dengan filter rentang tanggal, wahana, pembayaran, dan status.
+     * Bangun query transaksi & pengeluaran terfilter beserta metadata periode dan deskripsi filter.
+     *
+     * @return array{
+     *     baseQuery: Builder<Tiket>,
+     *     pengeluaranQuery: Builder<Pengeluaran>,
+     *     kapalId: string,
+     *     status: mixed,
+     *     metodePembayaran: mixed,
+     *     tanggalMulai: mixed,
+     *     tanggalSelesai: mixed,
+     *     periodeLabel: string,
+     *     filterDesc: string
+     * }
      */
-    public function index(Request $request): View
+    private function buildFilterContext(Request $request): array
     {
         Tiket::syncExpiredTickets();
+        Pengeluaran::ensureSchemaUpdated();
 
-        $kapalId = $request->input('kapal_id', 'all');
+        /** @var User|null $user */
+        $user = $request->user();
+        $scopedKapalId = $user?->scopedKapalId();
+
+        $kapalId = $scopedKapalId !== null
+            ? (string) $scopedKapalId
+            : (string) $request->input('kapal_id', 'all');
         $status = $request->input('status', 'all');
         $metodePembayaran = $request->input('metode_pembayaran', 'all');
         $tanggalMulai = $request->input('tanggal_mulai');
@@ -32,28 +53,76 @@ class LaporanController extends Controller
         }
 
         $baseQuery = Tiket::with('kapal');
+        $pengeluaranQuery = Pengeluaran::with(['user', 'kapal']);
+        $filterParts = [];
 
-        if (! empty($tanggalMulai)) {
-            $baseQuery->whereDate('tanggal_pemesanan', '>=', $tanggalMulai);
+        if (! empty($tanggalMulai) || ! empty($tanggalSelesai)) {
+            if (! empty($tanggalMulai)) {
+                $baseQuery->whereDate('tanggal_pemesanan', '>=', $tanggalMulai);
+                $pengeluaranQuery->whereDate('tanggal_pengeluaran', '>=', $tanggalMulai);
+            }
+            if (! empty($tanggalSelesai)) {
+                $baseQuery->whereDate('tanggal_pemesanan', '<=', $tanggalSelesai);
+                $pengeluaranQuery->whereDate('tanggal_pengeluaran', '<=', $tanggalSelesai);
+            }
+            $startFmt = ! empty($tanggalMulai) ? Carbon::parse($tanggalMulai)->format('d M Y') : 'Awal';
+            $endFmt = ! empty($tanggalSelesai) ? Carbon::parse($tanggalSelesai)->format('d M Y') : 'Sekarang';
+            $periodeLabel = "{$startFmt} s/d {$endFmt}";
+        } else {
+            $periodeLabel = 'Semua Periode';
         }
 
-        if (! empty($tanggalSelesai)) {
-            $baseQuery->whereDate('tanggal_pemesanan', '<=', $tanggalSelesai);
-        }
-
-        if ($kapalId !== 'all' && $kapalId !== '' && $kapalId !== null) {
+        if ($kapalId !== 'all' && $kapalId !== '') {
             $baseQuery->where('kapal_id', (int) $kapalId);
+            $pengeluaranQuery->where('kapal_id', (int) $kapalId);
+            $kapal = Kapal::find((int) $kapalId);
+            if ($kapal) {
+                $filterParts[] = "Wahana: {$kapal->nama_kapal}";
+            }
         }
 
         if ($status !== 'all' && $status !== '' && $status !== null) {
             $baseQuery->where('status', (int) $status);
+            $statusText = match ((int) $status) {
+                Tiket::STATUS_SELESAI => 'Sudah Digunakan',
+                Tiket::STATUS_PENDING => 'Belum Digunakan',
+                Tiket::STATUS_BATAL => 'Dibatalkan',
+                default => 'Semua',
+            };
+            $filterParts[] = "Status: {$statusText}";
         }
 
         if ($metodePembayaran === 'kosong') {
             $baseQuery->whereNull('metode_pembayaran');
+            $filterParts[] = 'Pembayaran: Belum Diisi';
         } elseif (in_array($metodePembayaran, [Tiket::METODE_TUNAI, Tiket::METODE_QRIS], true)) {
             $baseQuery->where('metode_pembayaran', $metodePembayaran);
+            $filterParts[] = 'Pembayaran: '.strtoupper($metodePembayaran);
         }
+
+        $filterDesc = implode(' • ', $filterParts);
+
+        return compact(
+            'baseQuery',
+            'pengeluaranQuery',
+            'kapalId',
+            'status',
+            'metodePembayaran',
+            'tanggalMulai',
+            'tanggalSelesai',
+            'periodeLabel',
+            'filterDesc'
+        );
+    }
+
+    /**
+     * Halaman laporan transaksi dengan filter rentang tanggal, wahana, pembayaran, dan status.
+     */
+    public function index(Request $request): View
+    {
+        $context = $this->buildFilterContext($request);
+        $baseQuery = $context['baseQuery'];
+        $pengeluaranQuery = $context['pengeluaranQuery'];
 
         // Summary metrics
         $statsQuery = clone $baseQuery;
@@ -67,13 +136,6 @@ class LaporanController extends Controller
         $tiketBatal = (clone $statsQuery)->where('status', Tiket::STATUS_BATAL)->count();
 
         // Rekap pengeluaran periode terpilih & laba bersih
-        $pengeluaranQuery = Pengeluaran::query();
-        if (! empty($tanggalMulai)) {
-            $pengeluaranQuery->whereDate('tanggal_pengeluaran', '>=', $tanggalMulai);
-        }
-        if (! empty($tanggalSelesai)) {
-            $pengeluaranQuery->whereDate('tanggal_pengeluaran', '<=', $tanggalSelesai);
-        }
         $totalPengeluaran = (float) $pengeluaranQuery->sum('nominal');
         $labaBersih = $totalPendapatan - $totalPengeluaran;
 
@@ -85,25 +147,25 @@ class LaporanController extends Controller
 
         $kapals = Kapal::orderBy('nama_kapal')->get(['id', 'nama_kapal', 'kode_kapal']);
 
-        return view('admin.laporan.index', compact(
-            'tikets',
-            'kapals',
-            'kapalId',
-            'status',
-            'metodePembayaran',
-            'tanggalMulai',
-            'tanggalSelesai',
-            'totalTransaksi',
-            'totalPendapatan',
-            'pendapatanTunai',
-            'pendapatanQris',
-            'totalPengeluaran',
-            'labaBersih',
-            'totalDiskon',
-            'tiketSelesai',
-            'tiketPending',
-            'tiketBatal'
-        ));
+        return view('admin.laporan.index', [
+            'tikets' => $tikets,
+            'kapals' => $kapals,
+            'kapalId' => $context['kapalId'],
+            'status' => $context['status'],
+            'metodePembayaran' => $context['metodePembayaran'],
+            'tanggalMulai' => $context['tanggalMulai'],
+            'tanggalSelesai' => $context['tanggalSelesai'],
+            'totalTransaksi' => $totalTransaksi,
+            'totalPendapatan' => $totalPendapatan,
+            'pendapatanTunai' => $pendapatanTunai,
+            'pendapatanQris' => $pendapatanQris,
+            'totalPengeluaran' => $totalPengeluaran,
+            'labaBersih' => $labaBersih,
+            'totalDiskon' => $totalDiskon,
+            'tiketSelesai' => $tiketSelesai,
+            'tiketPending' => $tiketPending,
+            'tiketBatal' => $tiketBatal,
+        ]);
     }
 
     /**
@@ -112,64 +174,11 @@ class LaporanController extends Controller
      */
     public function exportExcel(Request $request): Response
     {
-        Tiket::syncExpiredTickets();
-
-        $kapalId = $request->input('kapal_id', 'all');
-        $status = $request->input('status', 'all');
-        $metodePembayaran = $request->input('metode_pembayaran', 'all');
-        $tanggalMulai = $request->input('tanggal_mulai');
-        $tanggalSelesai = $request->input('tanggal_selesai');
-
-        if ($tanggalMulai && $tanggalSelesai && $tanggalMulai > $tanggalSelesai) {
-            [$tanggalMulai, $tanggalSelesai] = [$tanggalSelesai, $tanggalMulai];
-        }
-
-        $query = Tiket::with('kapal');
-
-        $filterParts = [];
-
-        if (! empty($tanggalMulai) || ! empty($tanggalSelesai)) {
-            if (! empty($tanggalMulai)) {
-                $query->whereDate('tanggal_pemesanan', '>=', $tanggalMulai);
-            }
-            if (! empty($tanggalSelesai)) {
-                $query->whereDate('tanggal_pemesanan', '<=', $tanggalSelesai);
-            }
-            $startFmt = ! empty($tanggalMulai) ? Carbon::parse($tanggalMulai)->format('d M Y') : 'Awal';
-            $endFmt = ! empty($tanggalSelesai) ? Carbon::parse($tanggalSelesai)->format('d M Y') : 'Sekarang';
-            $periodeLabel = "{$startFmt} s/d {$endFmt}";
-        } else {
-            $periodeLabel = 'Semua Periode';
-        }
-
-        if ($kapalId !== 'all' && $kapalId !== '' && $kapalId !== null) {
-            $query->where('kapal_id', (int) $kapalId);
-            $kapal = Kapal::find($kapalId);
-            if ($kapal) {
-                $filterParts[] = "Wahana: {$kapal->nama_kapal}";
-            }
-        }
-
-        if ($status !== 'all' && $status !== '' && $status !== null) {
-            $query->where('status', (int) $status);
-            $statusText = match ((int) $status) {
-                Tiket::STATUS_SELESAI => 'Sudah Digunakan',
-                Tiket::STATUS_PENDING => 'Belum Digunakan',
-                Tiket::STATUS_BATAL => 'Dibatalkan',
-                default => 'Semua',
-            };
-            $filterParts[] = "Status: {$statusText}";
-        }
-
-        if ($metodePembayaran === 'kosong') {
-            $query->whereNull('metode_pembayaran');
-            $filterParts[] = 'Pembayaran: Belum Diisi';
-        } elseif (in_array($metodePembayaran, [Tiket::METODE_TUNAI, Tiket::METODE_QRIS], true)) {
-            $query->where('metode_pembayaran', $metodePembayaran);
-            $filterParts[] = 'Pembayaran: '.strtoupper($metodePembayaran);
-        }
-
-        $filterDesc = implode(' • ', $filterParts);
+        $context = $this->buildFilterContext($request);
+        $query = $context['baseQuery'];
+        $pengeluaranQuery = $context['pengeluaranQuery'];
+        $periodeLabel = $context['periodeLabel'];
+        $filterDesc = $context['filterDesc'];
 
         // Rekapitulasi KPI untuk ringkasan di atas tabel Excel
         $statsQuery = clone $query;
@@ -182,13 +191,6 @@ class LaporanController extends Controller
         $tiketPending = (clone $statsQuery)->where('status', Tiket::STATUS_PENDING)->count();
         $tiketBatal = (clone $statsQuery)->where('status', Tiket::STATUS_BATAL)->count();
 
-        $pengeluaranQuery = Pengeluaran::with('user');
-        if (! empty($tanggalMulai)) {
-            $pengeluaranQuery->whereDate('tanggal_pengeluaran', '>=', $tanggalMulai);
-        }
-        if (! empty($tanggalSelesai)) {
-            $pengeluaranQuery->whereDate('tanggal_pengeluaran', '<=', $tanggalSelesai);
-        }
         $pengeluarans = $pengeluaranQuery
             ->orderBy('tanggal_pengeluaran', 'asc')
             ->orderBy('id', 'asc')
@@ -242,51 +244,14 @@ class LaporanController extends Controller
      */
     public function exportCsv(Request $request): StreamedResponse
     {
-        Tiket::syncExpiredTickets();
-
-        $kapalId = $request->input('kapal_id', 'all');
-        $status = $request->input('status', 'all');
-        $metodePembayaran = $request->input('metode_pembayaran', 'all');
-        $tanggalMulai = $request->input('tanggal_mulai');
-        $tanggalSelesai = $request->input('tanggal_selesai');
-
-        if ($tanggalMulai && $tanggalSelesai && $tanggalMulai > $tanggalSelesai) {
-            [$tanggalMulai, $tanggalSelesai] = [$tanggalSelesai, $tanggalMulai];
-        }
-
-        $query = Tiket::with('kapal');
-
-        if (! empty($tanggalMulai) || ! empty($tanggalSelesai)) {
-            if (! empty($tanggalMulai)) {
-                $query->whereDate('tanggal_pemesanan', '>=', $tanggalMulai);
-            }
-            if (! empty($tanggalSelesai)) {
-                $query->whereDate('tanggal_pemesanan', '<=', $tanggalSelesai);
-            }
-            $startFmt = ! empty($tanggalMulai) ? Carbon::parse($tanggalMulai)->format('d M Y') : 'Awal';
-            $endFmt = ! empty($tanggalSelesai) ? Carbon::parse($tanggalSelesai)->format('d M Y') : 'Sekarang';
-            $periodeLabel = "{$startFmt} s/d {$endFmt}";
-        } else {
-            $periodeLabel = 'Semua Periode';
-        }
-
-        if ($kapalId !== 'all' && $kapalId !== '' && $kapalId !== null) {
-            $query->where('kapal_id', (int) $kapalId);
-        }
-
-        if ($status !== 'all' && $status !== '' && $status !== null) {
-            $query->where('status', (int) $status);
-        }
-
-        if ($metodePembayaran === 'kosong') {
-            $query->whereNull('metode_pembayaran');
-        } elseif (in_array($metodePembayaran, [Tiket::METODE_TUNAI, Tiket::METODE_QRIS], true)) {
-            $query->where('metode_pembayaran', $metodePembayaran);
-        }
+        $context = $this->buildFilterContext($request);
+        $query = $context['baseQuery'];
+        $periodeLabel = $context['periodeLabel'];
+        $filterDesc = $context['filterDesc'];
 
         $filename = 'laporan-transaksi-gedambaan-'.now()->format('Ymd').'.csv';
 
-        return response()->streamDownload(function () use ($query, $periodeLabel) {
+        return response()->streamDownload(function () use ($query, $periodeLabel, $filterDesc) {
             $handle = fopen('php://output', 'w');
 
             // UTF-8 BOM untuk Microsoft Excel
@@ -297,7 +262,7 @@ class LaporanController extends Controller
 
             // Header informasi dokumen
             fputcsv($handle, ['LAPORAN TRANSAKSI WAHANA GEDAMBAAN'], ';');
-            fputcsv($handle, ['Periode', $periodeLabel], ';');
+            fputcsv($handle, ['Periode', $periodeLabel.($filterDesc ? ' | '.$filterDesc : '')], ';');
             fputcsv($handle, ['Waktu Download', now()->format('d/m/Y H:i:s').' WIB'], ';');
             fputcsv($handle, [], ';');
 

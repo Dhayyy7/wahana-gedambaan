@@ -72,15 +72,20 @@
                 <label for="kapal_id" class="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-1.5">
                     <i class="fa-solid fa-ship mr-1 text-slate-400"></i> Wahana
                 </label>
-                <select name="kapal_id" id="kapal_id"
-                    class="w-full text-xs sm:text-sm font-medium rounded-2xl border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 py-2.5 transition">
-                    <option value="all">Semua Wahana</option>
-                    @foreach ($kapals as $kapal)
-                        <option value="{{ $kapal->id }}" {{ (string) $kapalId === (string) $kapal->id ? 'selected' : '' }}>
-                            {{ $kapal->nama_kapal }}
-                        </option>
-                    @endforeach
-                </select>
+                @if (auth()->user()->isAdminWahana())
+                    <input type="text" value="{{ auth()->user()->kapal?->nama_kapal ?? 'Belum Ditentukan' }}" disabled
+                        class="w-full text-xs sm:text-sm font-semibold text-cyan-800 rounded-2xl border-cyan-200 bg-cyan-50/70 py-2.5 px-3.5 cursor-not-allowed" />
+                @else
+                    <select name="kapal_id" id="kapal_id"
+                        class="w-full text-xs sm:text-sm font-medium rounded-2xl border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 py-2.5 transition">
+                        <option value="all">Semua Wahana</option>
+                        @foreach ($kapals as $kapal)
+                            <option value="{{ $kapal->id }}" {{ (string) $kapalId === (string) $kapal->id ? 'selected' : '' }}>
+                                {{ $kapal->nama_kapal }}
+                            </option>
+                        @endforeach
+                    </select>
+                @endif
             </div>
 
             {{-- Filter Pembayaran --}}
@@ -254,7 +259,7 @@
                 <p class="text-xs text-slate-400 mt-0.5">
                     Menampilkan transaksi periode <strong class="text-slate-700">{{ $periodeTeks }}</strong>
                     @if ($kapalId !== 'all')
-                        • Wahana: <strong class="text-slate-700">{{ $kapals->firstWhere('id', $kapalId)?->nama_kapal }}</strong>
+                        • Wahana: <strong class="text-slate-700">{{ $kapals->firstWhere('id', (int) $kapalId)?->nama_kapal }}</strong>
                     @endif
                     @if ($status !== 'all')
                         • Status: <strong class="text-slate-700">{{ $status == 1 ? 'Sudah Digunakan' : ($status == 0 ? 'Belum Digunakan' : 'Dibatalkan') }}</strong>
@@ -340,13 +345,15 @@
                                         <span class="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
                                             <i class="fa-solid fa-money-bill-wave text-[10px]"></i> Tunai
                                         </span>
-                                    @else
+                                    @elseif (! auth()->user()->isAdminWahana())
                                         <a href="{{ route('admin.tiket.edit', ['tiket' => $tiket->id, 'redirect_to' => 'laporan']) }}"
                                             class="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-blue-50 text-slate-400 hover:text-blue-600 border border-dashed border-slate-200 hover:border-blue-300 transition"
                                             title="Klik untuk mengisi jenis pembayaran">
                                             <span>-</span>
                                             <i class="fa-solid fa-pen text-[9px]"></i>
                                         </a>
+                                    @else
+                                        <span class="inline-flex items-center text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-50 text-slate-400 border border-slate-200">-</span>
                                     @endif
                                 </td>
                                 <td class="px-5 py-3.5 text-center">
@@ -375,11 +382,13 @@
                                             title="Lihat Detail Tiket">
                                             <i class="fa-solid fa-eye text-sm"></i>
                                         </a>
-                                        <a href="{{ route('admin.tiket.edit', ['tiket' => $tiket->id, 'redirect_to' => 'laporan']) }}"
-                                            class="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition inline-block"
-                                            title="Edit Tiket / Jenis Pembayaran">
-                                            <i class="fa-solid fa-pen-to-square text-sm"></i>
-                                        </a>
+                                        @if (! auth()->user()->isAdminWahana())
+                                            <a href="{{ route('admin.tiket.edit', ['tiket' => $tiket->id, 'redirect_to' => 'laporan']) }}"
+                                                class="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition inline-block"
+                                                title="Edit Tiket / Jenis Pembayaran">
+                                                <i class="fa-solid fa-pen-to-square text-sm"></i>
+                                            </a>
+                                        @endif
                                     </div>
                                 </td>
                             </tr>

@@ -25,30 +25,32 @@
 
             {{-- Action Buttons --}}
             <div class="flex flex-wrap items-center gap-2 print:hidden">
-                <a href="{{ route('admin.tiket.edit', $tiket) }}"
-                    class="inline-flex items-center gap-2 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-sm font-semibold px-4 py-2.5 rounded-2xl transition"
-                    title="Edit Data Tiket / Jenis Pembayaran">
-                    <i class="fa-solid fa-pen-to-square"></i>
-                    Edit Tiket
-                </a>
-                @if ($tiket->status === 0)
-                    <form method="POST" action="{{ route('admin.tiket.cancel', $tiket) }}"
-                        onsubmit="return confirmAction(event, {
-                            title: 'Batalkan Pesanan Tiket?',
-                            text: 'Status tiket {{ $tiket->kode_tiket }} akan diubah menjadi Dibatalkan. Transaksi ini tidak dapat dipulihkan.',
-                            type: 'warning',
-                            confirmText: 'Ya, Batalkan',
-                            cancelText: 'Kembali'
-                        })">
-                        @csrf
-                        @method('PATCH')
-                        <button type="submit"
-                            class="inline-flex items-center gap-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-semibold px-4 py-2.5 rounded-2xl transition cursor-pointer"
-                            title="Batalkan Tiket">
-                            <i class="fa-solid fa-ban"></i>
-                            Batalkan Pesanan
-                        </button>
-                    </form>
+                @if (! auth()->user()->isAdminWahana())
+                    <a href="{{ route('admin.tiket.edit', $tiket) }}"
+                        class="inline-flex items-center gap-2 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-sm font-semibold px-4 py-2.5 rounded-2xl transition"
+                        title="Edit Data Tiket / Jenis Pembayaran">
+                        <i class="fa-solid fa-pen-to-square"></i>
+                        Edit Tiket
+                    </a>
+                    @if ($tiket->status === 0)
+                        <form method="POST" action="{{ route('admin.tiket.cancel', $tiket) }}"
+                            onsubmit="return confirmAction(event, {
+                                title: 'Batalkan Pesanan Tiket?',
+                                text: 'Status tiket {{ $tiket->kode_tiket }} akan diubah menjadi Dibatalkan. Transaksi ini tidak dapat dipulihkan.',
+                                type: 'warning',
+                                confirmText: 'Ya, Batalkan',
+                                cancelText: 'Kembali'
+                            })">
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit"
+                                class="inline-flex items-center gap-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-semibold px-4 py-2.5 rounded-2xl transition cursor-pointer"
+                                title="Batalkan Tiket">
+                                <i class="fa-solid fa-ban"></i>
+                                Batalkan Pesanan
+                            </button>
+                        </form>
+                    @endif
                 @endif
                 @if ($tiket->status !== -1)
                     <button type="button" onclick="printThisTicketBluetooth()"

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Kapal;
+use App\Models\Pengeluaran;
 use App\Models\Tiket;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
@@ -16,15 +17,24 @@ class DashboardController extends Controller
      */
     public function index(): View
     {
+        User::ensureSchemaUpdated();
+        Pengeluaran::ensureSchemaUpdated();
         Tiket::syncExpiredTickets();
 
         /** @var User $user */
         $user = Auth::user();
+        $user->load('kapal');
 
-        // 1. Metrik Umum & Superadmin
-        $totalPemesanan = Tiket::count();
-        $pemesananMingguIni = Tiket::where('tanggal_pemesanan', '>=', now()->startOfWeek())->count();
-        $pemesananMingguLalu = Tiket::whereBetween('tanggal_pemesanan', [
+        $scopedKapalId = $user->scopedKapalId();
+        $scopedKapal = $user->kapal;
+
+        $tiketQuery = fn () => Tiket::when($scopedKapalId !== null, fn ($q) => $q->where('kapal_id', $scopedKapalId));
+        $kapalQuery = fn () => Kapal::when($scopedKapalId !== null, fn ($q) => $q->where('id', $scopedKapalId));
+
+        // 1. Metrik Umum, Superadmin & Admin Wahana
+        $totalPemesanan = $tiketQuery()->count();
+        $pemesananMingguIni = $tiketQuery()->where('tanggal_pemesanan', '>=', now()->startOfWeek())->count();
+        $pemesananMingguLalu = $tiketQuery()->whereBetween('tanggal_pemesanan', [
             now()->subWeek()->startOfWeek(),
             now()->subWeek()->endOfWeek(),
         ])->count();
@@ -33,19 +43,21 @@ class DashboardController extends Controller
             ? round((($pemesananMingguIni - $pemesananMingguLalu) / $pemesananMingguLalu) * 100)
             : ($pemesananMingguIni > 0 ? 100 : 0);
 
-        $pelangganAktif = Tiket::distinct('nama_pembeli')->count('nama_pembeli');
+        $pelangganAktif = $tiketQuery()->distinct('nama_pembeli')->count('nama_pembeli');
 
-        $totalKapal = Kapal::count();
-        $kapalTersedia = Kapal::where('status', Kapal::STATUS_TERSEDIA)->count();
-        $kapalBerlayar = Kapal::where('status', Kapal::STATUS_SEDANG_BERLAYAR)->count();
-        $kapalMaintenance = Kapal::where('status', Kapal::STATUS_MAINTENANCE)->count();
+        $totalKapal = $kapalQuery()->count();
+        $kapalTersedia = $kapalQuery()->where('status', Kapal::STATUS_TERSEDIA)->count();
+        $kapalBerlayar = $kapalQuery()->where('status', Kapal::STATUS_SEDANG_BERLAYAR)->count();
+        $kapalMaintenance = $kapalQuery()->where('status', Kapal::STATUS_MAINTENANCE)->count();
 
-        $pendapatanBulanIni = Tiket::where('status', '!=', Tiket::STATUS_BATAL)
+        $pendapatanBulanIni = $tiketQuery()
+            ->where('status', '!=', Tiket::STATUS_BATAL)
             ->whereMonth('tanggal_pemesanan', now()->month)
             ->whereYear('tanggal_pemesanan', now()->year)
             ->sum('total_bayar');
 
-        $pendapatanBulanLalu = Tiket::where('status', '!=', Tiket::STATUS_BATAL)
+        $pendapatanBulanLalu = $tiketQuery()
+            ->where('status', '!=', Tiket::STATUS_BATAL)
             ->whereMonth('tanggal_pemesanan', now()->subMonth()->month)
             ->whereYear('tanggal_pemesanan', now()->subMonth()->year)
             ->sum('total_bayar');
@@ -54,16 +66,17 @@ class DashboardController extends Controller
             ? round((($pendapatanBulanIni - $pendapatanBulanLalu) / $pendapatanBulanLalu) * 100)
             : ($pendapatanBulanIni > 0 ? 100 : 0);
 
-        $tiketPending = Tiket::where('status', Tiket::STATUS_PENDING)->count();
-        $tiketSelesai = Tiket::where('status', Tiket::STATUS_SELESAI)->count();
-        $tiketBatal = Tiket::where('status', Tiket::STATUS_BATAL)->count();
+        $tiketPending = $tiketQuery()->where('status', Tiket::STATUS_PENDING)->count();
+        $tiketSelesai = $tiketQuery()->where('status', Tiket::STATUS_SELESAI)->count();
+        $tiketBatal = $tiketQuery()->where('status', Tiket::STATUS_BATAL)->count();
 
         // Tren 7 Hari
         $hariIni = now()->startOfDay();
-        $tren7Hari = collect(range(6, 0))->map(function ($daysAgo) use ($hariIni) {
+        $tren7Hari = collect(range(6, 0))->map(function ($daysAgo) use ($hariIni, $tiketQuery) {
             $tgl = (clone $hariIni)->subDays($daysAgo);
-            $count = Tiket::whereDate('tanggal_pemesanan', $tgl->toDateString())->count();
-            $pendapatan = Tiket::where('status', '!=', Tiket::STATUS_BATAL)
+            $count = $tiketQuery()->whereDate('tanggal_pemesanan', $tgl->toDateString())->count();
+            $pendapatan = $tiketQuery()
+                ->where('status', '!=', Tiket::STATUS_BATAL)
                 ->whereDate('tanggal_pemesanan', $tgl->toDateString())
                 ->sum('total_bayar');
 
@@ -76,22 +89,31 @@ class DashboardController extends Controller
         });
 
         $maxCount = max(5, $tren7Hari->max('count') ?? 5);
-        $pemesananTerbaru = Tiket::with('kapal')
+        $pemesananTerbaru = $tiketQuery()
+            ->with('kapal')
             ->latest('tanggal_pemesanan')
             ->take(5)
             ->get();
-        $kapals = Kapal::orderBy('nama_kapal')->take(4)->get();
+        $kapals = $kapalQuery()->orderBy('nama_kapal')->take(4)->get();
+
+        $pengeluaranBulanIni = (float) Pengeluaran::when($scopedKapalId !== null, fn ($q) => $q->where('kapal_id', $scopedKapalId))
+            ->whereMonth('tanggal_pengeluaran', now()->month)
+            ->whereYear('tanggal_pengeluaran', now()->year)
+            ->sum('nominal');
 
         // 2. Metrik Khusus Kasir
-        $tiketHariIni = Tiket::whereDate('tanggal_pemesanan', today())
+        $tiketHariIni = $tiketQuery()
+            ->whereDate('tanggal_pemesanan', today())
             ->where('status', '!=', Tiket::STATUS_BATAL)
             ->count();
 
-        $pendapatanHariIni = Tiket::whereDate('tanggal_pemesanan', today())
+        $pendapatanHariIni = $tiketQuery()
+            ->whereDate('tanggal_pemesanan', today())
             ->where('status', '!=', Tiket::STATUS_BATAL)
             ->sum('total_bayar');
 
-        $pendapatanKemarin = Tiket::whereDate('tanggal_pemesanan', today()->subDay())
+        $pendapatanKemarin = $tiketQuery()
+            ->whereDate('tanggal_pemesanan', today()->subDay())
             ->where('status', '!=', Tiket::STATUS_BATAL)
             ->sum('total_bayar');
 
@@ -99,15 +121,18 @@ class DashboardController extends Controller
             ? round((($pendapatanHariIni - $pendapatanKemarin) / $pendapatanKemarin) * 100)
             : ($pendapatanHariIni > 0 ? 100 : 0);
 
-        $tiketPendingHariIni = Tiket::whereDate('tanggal_pemesanan', today())
+        $tiketPendingHariIni = $tiketQuery()
+            ->whereDate('tanggal_pemesanan', today())
             ->where('status', Tiket::STATUS_PENDING)
             ->count();
 
-        $tiketSelesaiHariIni = Tiket::whereDate('tanggal_pemesanan', today())
+        $tiketSelesaiHariIni = $tiketQuery()
+            ->whereDate('tanggal_pemesanan', today())
             ->where('status', Tiket::STATUS_SELESAI)
             ->count();
 
-        $tiketBatalHariIni = Tiket::whereDate('tanggal_pemesanan', today())
+        $tiketBatalHariIni = $tiketQuery()
+            ->whereDate('tanggal_pemesanan', today())
             ->where('status', Tiket::STATUS_BATAL)
             ->count();
 
@@ -136,6 +161,7 @@ class DashboardController extends Controller
 
         return view('admin.dashboard.index', compact(
             'user',
+            'scopedKapal',
             'totalPemesanan',
             'pemesananMingguIni',
             'persenPemesanan',
@@ -146,6 +172,7 @@ class DashboardController extends Controller
             'kapalMaintenance',
             'pendapatanBulanIni',
             'persenPendapatan',
+            'pengeluaranBulanIni',
             'tiketPending',
             'tiketSelesai',
             'tiketBatal',
