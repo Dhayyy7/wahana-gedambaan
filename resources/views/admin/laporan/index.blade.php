@@ -162,12 +162,10 @@
                 <p class="text-xl sm:text-2xl font-black text-rose-600 tracking-tight mt-1">
                     Rp {{ number_format($totalPengeluaran ?? 0, 0, ',', '.') }}
                 </p>
-                @if (! auth()->user()->isAdminWahana())
-                    <a href="{{ route('admin.pengeluaran.index', $hasDateFilter ? ['tanggal_mulai' => $tanggalMulai, 'tanggal_selesai' => $tanggalSelesai] : []) }}"
-                        class="text-[11px] text-rose-600 font-semibold hover:underline mt-0.5 inline-block">
-                        Lihat Rincian Pengeluaran &rarr;
-                    </a>
-                @endif
+                <a href="{{ route('admin.pengeluaran.index', $hasDateFilter ? ['tanggal_mulai' => $tanggalMulai, 'tanggal_selesai' => $tanggalSelesai] : []) }}"
+                    class="text-[11px] text-rose-600 font-semibold hover:underline mt-0.5 inline-block">
+                    Lihat Rincian Pengeluaran &rarr;
+                </a>
             </div>
             <div class="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center text-lg shrink-0">
                 <i class="fa-solid fa-wallet"></i>

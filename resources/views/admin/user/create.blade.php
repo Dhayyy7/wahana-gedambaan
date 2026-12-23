@@ -108,7 +108,7 @@
                         <p class="font-bold text-slate-800 text-sm">Admin Wahana</p>
                         <p class="text-[11px] text-slate-400 font-medium mt-0.5">Flag 4 (Hanya Lihat)</p>
                         <p class="text-xs text-slate-500 mt-2 leading-relaxed">
-                            Hanya melihat dashboard, pemesanan, dan laporan khusus 1 wahana (misal Jetski).
+                            Hanya melihat dashboard, pemesanan, pengeluaran, dan laporan khusus 1 wahana (misal Jetski).
                         </p>
                     </label>
                 </div>

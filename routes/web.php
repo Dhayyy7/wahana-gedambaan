@@ -39,18 +39,19 @@ Route::middleware(['auth', 'verified'])->prefix('admin')->name('admin.')->group(
         Route::delete('pengeluaran/{pengeluaran}', [PengeluaranController::class, 'destroy'])->name('pengeluaran.destroy');
     });
 
-    // Pemesanan / Tiket - Lihat & Cetak Struk (Superadmin, Kasir, & Admin Wahana)
+    // Pemesanan / Tiket & Catatan Pengeluaran - Lihat, Cetak Struk, & Export (Superadmin, Kasir, & Admin Wahana)
     Route::middleware('role:superadmin,kasir,admin_wahana')->group(function () {
         Route::get('tiket', [TiketController::class, 'index'])->name('tiket.index');
         Route::get('tiket/{tiket}/print', [TiketController::class, 'print'])->name('tiket.print');
         Route::get('tiket/{tiket}', [TiketController::class, 'show'])->name('tiket.show');
-    });
 
-    // Catatan Pengeluaran - Lihat & Export (Khusus Superadmin & Kasir)
-    Route::middleware('role:superadmin,kasir')->group(function () {
         Route::get('pengeluaran', [PengeluaranController::class, 'index'])->name('pengeluaran.index');
         Route::get('pengeluaran/export-excel', [PengeluaranController::class, 'exportExcel'])->name('pengeluaran.export-excel');
         Route::get('pengeluaran/export-csv', [PengeluaranController::class, 'exportCsv'])->name('pengeluaran.export-csv');
+    });
+
+    // Redirect show pengeluaran ke edit khusus Superadmin & Kasir (didaftarkan setelah export-* agar tidak tertangkap wildcard)
+    Route::middleware('role:superadmin,kasir')->group(function () {
         Route::get('pengeluaran/{pengeluaran}', [PengeluaranController::class, 'show'])->name('pengeluaran.show');
     });
 
